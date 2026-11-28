@@ -1,7 +1,7 @@
 ---
 title: Test email sending without sending real email
 description: "Test email sending in Node.js and TypeScript without sending real email: capture messages in memory, prove retries and fallback, or route SMTP to Mailpit."
-lastModified: 2026-11-08
+lastModified: 2026-11-28
 ---
 
 To test email sending in a Node.js or TypeScript app without sending real email, swap the provider adapter for `memoryAdapter()` from `@opencoredev/email-sdk/testing`. It never calls a provider and keeps every message your code sends, so a test can check the recipients, subject, and body. Use `failingAdapter()` to test retries and fallback, and point the [SMTP adapter](/docs/adapters/smtp) at a local catcher such as Mailpit when you need to see the rendered MIME message.
@@ -13,7 +13,7 @@ To test email sending in a Node.js or TypeScript app without sending real email,
 | Hooks and plugins run in order    | `capturePlugin()` + `memoryAdapter()`  | None       |
 | The real MIME message renders     | `smtp()` pointed at Mailpit            | Local only |
 
-"None" assumes telemetry is off: the client sends anonymous usage telemetry unless you pass `telemetry: false` or set `EMAIL_SDK_TELEMETRY=0` or `DO_NOT_TRACK=1` (see [Keep telemetry off](#keep-telemetry-off)). Delivery to real inboxes still needs a real send from your own provider account.
+"None" assumes telemetry is off: the client sends anonymous usage telemetry unless you pass `telemetry: false`, set `EMAIL_SDK_TELEMETRY=0` or `DO_NOT_TRACK=1`, or run with `NODE_ENV=test` (see [Keep telemetry off](#keep-telemetry-off)). Delivery to real inboxes still needs a real send from your own provider account.
 
 ## Capture a successful send
 
@@ -22,21 +22,23 @@ import { expect, test } from "bun:test";
 import { createEmailClient } from "@opencoredev/email-sdk";
 import { memoryAdapter } from "@opencoredev/email-sdk/testing";
 
-const memory = memoryAdapter();
-const email = createEmailClient({ adapters: [memory] });
+test("sends the welcome email", async () => {
+  const memory = memoryAdapter();
+  const email = createEmailClient({ adapters: [memory], telemetry: false });
 
-await email.send({
-  from: "Acme <hello@acme.com>",
-  to: "user@example.com",
-  subject: "Welcome",
-  text: "Your account is ready.",
+  await email.send({
+    from: "Acme <hello@acme.com>",
+    to: "user@example.com",
+    subject: "Welcome",
+    text: "Your account is ready.",
+  });
+
+  expect(memory.raw?.sent).toHaveLength(1);
+  expect(memory.raw?.sent[0]?.message.subject).toBe("Welcome");
 });
-
-expect(memory.raw?.sent).toHaveLength(1);
-expect(memory.raw?.sent[0]?.message.subject).toBe("Welcome");
 ```
 
-`memory.raw.clear()` resets the store.
+`memory.raw?.clear()` resets the store. Outside a test runner, read the same array: `memory.raw?.sent` holds one `{ message, response }` entry per send, in order, and the [quickstart](/docs/getting-started/quickstart#no-provider-account-yet) prints the first captured message from a plain script. `raw` is optional on the shared adapter type, so TypeScript needs the `?.`.
 
 ## Prove fallback behavior
 
@@ -105,6 +107,8 @@ With no `auth`, the adapter doesn't require TLS, so it can talk to a local catch
 
 The repository test preload sets `EMAIL_SDK_TELEMETRY=0`. Application tests can also construct clients with `telemetry: false`.
 
+Telemetry is also off when `NODE_ENV` is `test` at the moment the SDK first sets up telemetry, which happens when the first client without `telemetry: false` is created; the SDK reads it only that once. Set it before creating any such client. `bun test` sets it to `test` unless `NODE_ENV` is already set; `node --test` doesn't set it at all. Passing `telemetry: false` turns SDK telemetry off whatever `NODE_ENV` is.
+
 ## Questions
 
 ### Does `memoryAdapter()` send anything?
@@ -113,7 +117,7 @@ No. Its `send` pushes the message and a result with an id like `mem_1` into `mem
 
 ### Does it work with Vitest or Jest?
 
-Yes. The adapter is plain TypeScript with no test-runner dependency. The examples use `bun:test`; swap the `expect` import for your runner's.
+Yes. The adapter is plain TypeScript with no test-runner dependency. The examples import `{ expect, test }` from `bun:test`; import the same names from `vitest` or `@jest/globals` instead. With `node:test`, import `test` from `node:test`, check results with `assert` from `node:assert/strict`, and pass `telemetry: false`. Save that version as plain JavaScript, such as `src/email.test.mjs`, and run `node --test src/email.test.mjs`.
 
 ### How do I test that fallback does not cause duplicates?
 
