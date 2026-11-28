@@ -40,6 +40,28 @@ const result = await email.send({
 console.log(result.adapter, result.id);
 ```
 
+No provider account yet? Send to the memory adapter from `@opencoredev/email-sdk/testing` instead. It keeps each message in memory and never calls a provider, so this runs without an API key, and `telemetry: false` turns off the SDK's default usage telemetry:
+
+```ts
+import { createEmailClient } from "@opencoredev/email-sdk";
+import { memoryAdapter } from "@opencoredev/email-sdk/testing";
+
+const memory = memoryAdapter();
+const email = createEmailClient({ adapters: [memory], telemetry: false });
+
+const result = await email.send({
+  from: "Acme <hello@acme.com>",
+  to: "user@example.com",
+  subject: "Welcome",
+  text: "Your account is ready.",
+});
+
+console.log(result.adapter, result.id);
+console.log(memory.raw?.sent[0]?.message);
+```
+
+`memory.raw?.sent` holds one `{ message, response }` entry per send, in order. `raw` is optional on the shared adapter type, so TypeScript needs the `?.`.
+
 ## Why use this
 
 - One `EmailMessage` shape across 26 provider API adapters plus SMTP, 27 adapters total.
@@ -372,7 +394,7 @@ const email = createEmailClient({
 });
 ```
 
-`bun test` disables live telemetry through the package test preload.
+Telemetry is also off when `NODE_ENV` is `test`. `bun test` sets it to `test` unless `NODE_ENV` is already set; `node --test` doesn't set it, so pass `telemetry: false` there.
 
 ## Documentation
 
