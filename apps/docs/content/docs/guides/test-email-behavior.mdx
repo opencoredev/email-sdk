@@ -13,7 +13,7 @@ To test email sending in a Node.js or TypeScript app without sending real email,
 | Hooks and plugins run in order    | `capturePlugin()` + `memoryAdapter()`  | None       |
 | The real MIME message renders     | `smtp()` pointed at Mailpit            | Local only |
 
-"None" assumes telemetry is off: the client sends anonymous usage telemetry unless you pass `telemetry: false` or set `EMAIL_SDK_TELEMETRY=0` or `DO_NOT_TRACK=1` (see [Keep telemetry off](#keep-telemetry-off)). Delivery to real inboxes still needs a real send from your own provider account.
+"None" assumes telemetry is off: the client sends anonymous usage telemetry unless you pass `telemetry: false`, set `EMAIL_SDK_TELEMETRY=0` or `DO_NOT_TRACK=1`, or run with `NODE_ENV=test` (see [Keep telemetry off](#keep-telemetry-off)). Delivery to real inboxes still needs a real send from your own provider account.
 
 ## Capture a successful send
 
@@ -22,18 +22,20 @@ import { expect, test } from "bun:test";
 import { createEmailClient } from "@opencoredev/email-sdk";
 import { memoryAdapter } from "@opencoredev/email-sdk/testing";
 
-const memory = memoryAdapter();
-const email = createEmailClient({ adapters: [memory], telemetry: false });
+test("sends the welcome email", async () => {
+  const memory = memoryAdapter();
+  const email = createEmailClient({ adapters: [memory], telemetry: false });
 
-await email.send({
-  from: "Acme <hello@acme.com>",
-  to: "user@example.com",
-  subject: "Welcome",
-  text: "Your account is ready.",
+  await email.send({
+    from: "Acme <hello@acme.com>",
+    to: "user@example.com",
+    subject: "Welcome",
+    text: "Your account is ready.",
+  });
+
+  expect(memory.raw?.sent).toHaveLength(1);
+  expect(memory.raw?.sent[0]?.message.subject).toBe("Welcome");
 });
-
-expect(memory.raw?.sent).toHaveLength(1);
-expect(memory.raw?.sent[0]?.message.subject).toBe("Welcome");
 ```
 
 `memory.raw?.clear()` resets the store. Outside a test runner, read the same array: `memory.raw?.sent` holds one `{ message, response }` entry per send, in order, and the [quickstart](/docs/getting-started/quickstart#no-provider-account-yet) prints the first captured message from a plain script. `raw` is optional on the shared adapter type, so TypeScript needs the `?.`.
