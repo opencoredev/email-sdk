@@ -117,7 +117,7 @@ No. Its `send` pushes the message and a result with an id like `mem_1` into `mem
 
 ### Does it work with Vitest or Jest?
 
-Yes. The adapter is plain TypeScript with no test-runner dependency. The examples use `bun:test`; swap the `expect` import for your runner's. With `node:test`, use `assert` from `node:assert/strict` and pass `telemetry: false`.
+Yes. The adapter is plain TypeScript with no test-runner dependency. The examples import `{ expect, test }` from `bun:test`; import the same names from `vitest` or `@jest/globals` instead. With `node:test`, import `test` from `node:test`, check results with `assert` from `node:assert/strict`, and pass `telemetry: false`.
 
 ### How do I test that fallback does not cause duplicates?
 
