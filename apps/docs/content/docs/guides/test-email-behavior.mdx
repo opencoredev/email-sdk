@@ -23,7 +23,7 @@ import { createEmailClient } from "@opencoredev/email-sdk";
 import { memoryAdapter } from "@opencoredev/email-sdk/testing";
 
 const memory = memoryAdapter();
-const email = createEmailClient({ adapters: [memory] });
+const email = createEmailClient({ adapters: [memory], telemetry: false });
 
 await email.send({
   from: "Acme <hello@acme.com>",
@@ -36,7 +36,7 @@ expect(memory.raw?.sent).toHaveLength(1);
 expect(memory.raw?.sent[0]?.message.subject).toBe("Welcome");
 ```
 
-`memory.raw.clear()` resets the store. Outside a test runner, read the same array: `memory.raw?.sent` holds one `{ message, response }` entry per send, in order, and the [quickstart](/docs/getting-started/quickstart#no-provider-account-yet) prints it from a plain script. `raw` is optional on the shared adapter type, so TypeScript needs the `?.`.
+`memory.raw?.clear()` resets the store. Outside a test runner, read the same array: `memory.raw?.sent` holds one `{ message, response }` entry per send, in order, and the [quickstart](/docs/getting-started/quickstart#no-provider-account-yet) prints the first captured message from a plain script. `raw` is optional on the shared adapter type, so TypeScript needs the `?.`.
 
 ## Prove fallback behavior
 
@@ -105,7 +105,7 @@ With no `auth`, the adapter doesn't require TLS, so it can talk to a local catch
 
 The repository test preload sets `EMAIL_SDK_TELEMETRY=0`. Application tests can also construct clients with `telemetry: false`.
 
-Telemetry is also off when `NODE_ENV` is `test`. `bun test` sets it for you. `node --test` doesn't, so pass `telemetry: false` or set `EMAIL_SDK_TELEMETRY=0` there.
+Telemetry is also off when `NODE_ENV` is `test`. `bun test` sets it to `test` unless `NODE_ENV` is already set; `node --test` doesn't set it at all. Passing `telemetry: false` keeps a test offline either way.
 
 ## Questions
 
