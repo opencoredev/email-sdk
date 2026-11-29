@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "commit": "ceceea2",
+    "pr": 285,
+    "bug": "emailAddressOf took the first <...> anywhere, so quoted display names and comments holding <x> or a trailing comment resolved to the wrong mailbox",
+    "test": "packages/email-sdk/src/address.property.test.ts",
+    "revert": "scripts/fix-regressions/ceceea2.patch"
+  }
+]
