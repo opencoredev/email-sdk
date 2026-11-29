@@ -5,5 +5,12 @@
     "bug": "emailAddressOf took the first <...> anywhere, so quoted display names and comments holding <x> or a trailing comment resolved to the wrong mailbox",
     "test": "packages/email-sdk/src/address.property.test.ts",
     "revert": "scripts/fix-regressions/ceceea2.patch"
+  },
+  {
+    "commit": "445d658",
+    "pr": 347,
+    "bug": "null, undefined or primitive attachment entries and non-array attachments were not rejected with a validation error naming them (non-iterables crashed, strings were iterated or sent)",
+    "test": "packages/email-sdk/src/attachments.property.test.ts",
+    "revert": "scripts/fix-regressions/445d658.patch"
   }
 ]

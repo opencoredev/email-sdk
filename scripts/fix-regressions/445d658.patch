@@ -1,0 +1,23 @@
+diff --git a/packages/email-sdk/src/utils.ts b/packages/email-sdk/src/utils.ts
+index 09c598e..7a55a42 100644
+--- a/packages/email-sdk/src/utils.ts
++++ b/packages/email-sdk/src/utils.ts
+@@ -455,17 +455,8 @@ export function assertMessage(message: EmailMessage) {
+       }
+     }
+ 
+-    // null stays an empty list, as it always was; only other non-array values are rejected.
+     if (message.attachments !== undefined && message.attachments !== null) {
+-      if (!Array.isArray(message.attachments)) {
+-        throw new EmailValidationError("Email message attachments must be an array.");
+-      }
+-
+-      for (const [index, attachment] of message.attachments.entries()) {
+-        if (!isNonArrayObject(attachment)) {
+-          throw new EmailValidationError(`Email message attachments[${index}] must be an object.`);
+-        }
+-
++      for (const attachment of message.attachments) {
+         if (!isStringMember(attachment.filename) || attachment.filename.length === 0) {
+           throw new EmailValidationError(
+             "Each email attachment requires a non-empty string filename.",
