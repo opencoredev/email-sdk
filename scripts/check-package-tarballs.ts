@@ -61,6 +61,8 @@ try {
   await writeFile(smoke, smokeProgram());
   const commonJsSmoke = join(install, "smoke.cjs");
   await writeFile(commonJsSmoke, commonJsSmokeProgram());
+  const commonJsRenderSmoke = join(install, "render-smoke.cjs");
+  await writeFile(commonJsRenderSmoke, commonJsRenderSmokeProgram());
 
   const commonJsTypes = join(install, "consumer.cts");
   await writeFile(commonJsTypes, commonJsTypeProgram());
@@ -109,9 +111,14 @@ try {
   console.log("Running installed-package smoke tests under Node...");
   await run(["node", smoke], install);
   await run(["node", commonJsSmoke], install);
+  // React picks its JSX runtime build from NODE_ENV when it is required, so the CommonJS render
+  // runs in its own process with NODE_ENV=production and renders a real component through the
+  // dynamically imported @react-email/render.
+  await run(["node", commonJsRenderSmoke], install, { ...process.env, NODE_ENV: "production" });
   console.log("Running installed-package smoke tests under Bun...");
   await run(["bun", smoke], install);
   await run(["bun", commonJsSmoke], install);
+  await run(["bun", commonJsRenderSmoke], install, { ...process.env, NODE_ENV: "production" });
   console.log("Installed package smoke tests passed.");
 } finally {
   await rm(scratch, { recursive: true, force: true });
@@ -165,10 +172,10 @@ function assertCoreTarball(report: PackReport) {
   }
 }
 
-async function run(command: string[], cwd: string): Promise<string> {
+async function run(command: string[], cwd: string, env = process.env): Promise<string> {
   const child = Bun.spawn(command, {
     cwd,
-    env: process.env,
+    env,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -317,6 +324,38 @@ void email.send(message, { metadata: { tenantId: 1 } });
 
 const registered: EmailSendMetadata = { tenantId: "t_2" };
 void registered;
+`;
+}
+
+function commonJsRenderSmokeProgram(): string {
+  return String.raw`
+const { createElement } = require("react");
+const { renderEmail, ShadcnEmail, EmailButton } = require("@opencoredev/email-sdk/react");
+
+(async () => {
+  if (process.env.NODE_ENV !== "production") throw new Error("CommonJS render smoke must run with NODE_ENV=production.");
+
+  const { html, text } = await renderEmail(
+    createElement(
+      ShadcnEmail,
+      { preview: "Smoke preview" },
+      createElement(EmailButton, { href: "https://example.com/confirm" }, "Confirm email"),
+    ),
+  );
+
+  if (
+    !html.includes('lang="en"') ||
+    !html.includes('href="https://example.com/confirm"') ||
+    !html.includes("Confirm email") ||
+    !html.includes("Smoke preview") ||
+    !text.includes("Confirm email")
+  ) {
+    throw new Error("CommonJS renderEmail(ShadcnEmail) did not render the expected HTML and text.");
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
 `;
 }
 
