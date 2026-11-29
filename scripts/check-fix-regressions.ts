@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { z } from "zod";
 
@@ -17,6 +18,7 @@ const entrySchema = z.object({
   pr: z.number().int().positive().optional(),
   bug: z.string().min(1),
   test: z.string().min(1),
+  property: z.string().min(1),
   revert: z.string().min(1),
   ported: z.array(z.object({ file: z.string().min(1), reason: z.string().min(1) })).default([]),
 });
@@ -27,17 +29,14 @@ type Entry = z.infer<typeof entrySchema>;
 
 type Run = { exitCode: number; output: string };
 
-function run(cmd: string[], cwd: string): Run {
+function run(cmd: string[], cwd: string, extraEnv: Record<string, string> = {}): Run {
   const result = Bun.spawnSync(cmd, {
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, EMAIL_SDK_TELEMETRY: "0", FORCE_COLOR: "0", NO_COLOR: "1" },
+    env: { ...process.env, ...extraEnv, EMAIL_SDK_TELEMETRY: "0", FORCE_COLOR: "0", NO_COLOR: "1" },
     timeout: 180_000,
   });
-
-  if (result.exitedDueToTimeout || result.exitCode === null)
-    throw new Error(`${cmd.join(" ")} timed out or was killed in ${cwd}`);
 
   if (result.exitedDueToTimeout || result.exitCode === null)
     throw new Error(`${cmd.join(" ")} timed out or was killed in ${cwd}`);
@@ -50,8 +49,8 @@ function run(cmd: string[], cwd: string): Run {
   };
 }
 
-function git(...args: string[]): string {
-  const result = run(["git", ...args], root);
+function git(cwd: string, ...args: string[]): string {
+  const result = run(["git", ...args], cwd);
 
   if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.output}`);
 
@@ -59,40 +58,51 @@ function git(...args: string[]): string {
 }
 
 function fixCommits(): Set<string> {
-  const grepped = git("log", "--grep", "^fix", "--format=%h").split("\n").filter(Boolean);
+  const grepped = git(root, "log", "--grep", "^fix", "--format=%h").split("\n").filter(Boolean);
 
   return new Set([...grepped, ...fixPullRequestCommits]);
 }
 
-function packageDir(file: string): string {
-  let dir = dirname(join(root, file));
+function packageDir(tree: string, file: string): string {
+  let dir = dirname(join(tree, file));
 
-  while (dir.startsWith(root) && !existsSync(join(dir, "package.json"))) dir = dirname(dir);
+  while (dir.startsWith(tree) && !existsSync(join(dir, "package.json"))) dir = dirname(dir);
 
   return dir;
 }
 
-function runTest(test: string): Run {
-  const cwd = packageDir(test);
+function escapeRegExp(text: string): string {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
-  return run(["bun", "test", `./${relative(cwd, join(root, test))}`], cwd);
+function runProperty(tree: string, entry: Entry): Run {
+  const cwd = packageDir(tree, entry.test);
+
+  return run(
+    ["bun", "test", `./${relative(cwd, join(tree, entry.test))}`, "-t", escapeRegExp(entry.property)],
+    cwd,
+  );
+}
+
+function reportedAs(output: string, status: "pass" | "fail", property: string): boolean {
+  return output.split("\n").some((line) => line.startsWith(`(${status}) `) && line.includes(property));
 }
 
 function patchedFiles(revert: string): string[] {
-  return git("apply", "--numstat", revert)
+  return git(root, "apply", "--numstat", revert)
     .split("\n")
     .filter(Boolean)
     .map((line) => line.split("\t")[2] ?? "");
 }
 
 function commitFiles(commit: string): Set<string> {
-  return new Set(git("show", "--format=", "--name-only", commit).split("\n").filter(Boolean));
+  return new Set(git(root, "show", "--format=", "--name-only", "--first-parent", commit).split("\n").filter(Boolean));
 }
 
 function problems(entry: Entry, knownFixes: Set<string>): string[] {
   const found: string[] = [];
 
-  if (!knownFixes.has(git("rev-parse", "--short=7", entry.commit)))
+  if (!knownFixes.has(git(root, "rev-parse", "--short=7", entry.commit)))
     found.push(`${entry.commit} is not a fix commit`);
 
   if (!existsSync(join(root, entry.test))) found.push(`missing test ${entry.test}`);
@@ -106,6 +116,7 @@ function problems(entry: Entry, knownFixes: Set<string>): string[] {
   const allowed = commitFiles(entry.commit);
 
   for (const port of entry.ported) allowed.add(port.file);
+
   const files = patchedFiles(join(root, entry.revert));
 
   if (files.length === 0) found.push(`${entry.revert} changes nothing`);
@@ -119,52 +130,106 @@ function problems(entry: Entry, knownFixes: Set<string>): string[] {
   return found;
 }
 
-function checkEntry(entry: Entry, knownFixes: Set<string>, cleanRuns: Map<string, Run>): string {
+function checkEntry(tree: string, entry: Entry, knownFixes: Set<string>): string {
   const found = problems(entry, knownFixes);
 
   if (found.length > 0) return `invalid: ${found.join("; ")}`;
 
-  const clean = cleanRuns.get(entry.test) ?? runTest(entry.test);
-  cleanRuns.set(entry.test, clean);
+  const clean = runProperty(tree, entry);
 
-  if (clean.exitCode !== 0) return `test fails on the fixed code:\n${clean.output.slice(-2000)}`;
+  if (clean.exitCode !== 0 || !reportedAs(clean.output, "pass", entry.property))
+    return `property "${entry.property}" does not pass on the fixed code:\n${clean.output.slice(-2000)}`;
 
   const revert = join(root, entry.revert);
 
-  if (run(["git", "apply", "--check", revert], root).exitCode !== 0)
-    return "revert patch does not apply";
-  git("apply", revert);
+  if (run(["git", "apply", "--check", revert], tree).exitCode !== 0) return "revert patch does not apply";
 
-  try {
-    const reverted = runTest(entry.test);
+  git(tree, "apply", revert);
 
-    if (reverted.exitCode === 0) return "test still passes with the fix reverted";
+  const reverted = runProperty(tree, entry);
 
-    if (!reverted.output.includes("Counterexample"))
-      return `test fails with the fix reverted, but not through a property counterexample:\n${reverted.output.slice(-2000)}`;
+  git(tree, "checkout", "--", ".");
 
-    return "covered";
-  } finally {
-    git("apply", "-R", revert);
+  if (reverted.exitCode === 0) return "property still passes with the fix reverted";
+
+  if (reverted.output.includes("Unhandled error"))
+    return `the reverted run hit an unhandled error outside the property:\n${reverted.output.slice(-2000)}`;
+
+  if (!reportedAs(reverted.output, "fail", entry.property) || !reverted.output.includes("Counterexample"))
+    return `property "${entry.property}" did not fail through a fast-check counterexample:\n${reverted.output.slice(-2000)}`;
+
+  return "covered";
+}
+
+function snapshotTree(scratch: string): string {
+  const index = join(scratch, "index");
+  const env = { GIT_INDEX_FILE: index };
+
+  for (const args of [["read-tree", "HEAD"], ["add", "-A"]]) {
+    const result = run(["git", ...args], root, env);
+
+    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.output}`);
   }
+
+  const tree = run(["git", "write-tree"], root, env);
+
+  if (tree.exitCode !== 0) throw new Error(`git write-tree failed: ${tree.output}`);
+
+  const commit = git(root, "commit-tree", tree.output.trim(), "-p", "HEAD", "-m", "fix-regressions snapshot");
+  const checkout = join(scratch, "tree");
+
+  git(root, "worktree", "add", "--detach", checkout, commit);
+
+  for (const parent of ["", "packages", "apps"]) {
+    const dirs = parent === "" ? [""] : readdirSync(join(root, parent)).map((name) => join(parent, name));
+
+    for (const dir of dirs) {
+      for (const linked of ["node_modules", "dist"]) {
+        const source = join(root, dir, linked);
+
+        if (existsSync(source) && existsSync(join(checkout, dir))) symlinkSync(source, join(checkout, dir, linked));
+      }
+    }
+  }
+
+  return checkout;
 }
 
 const manifest = manifestSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
 
 const knownFixes = fixCommits();
 
-const cleanRuns = new Map<string, Run>();
-
 const covered = new Set<string>();
 
-for (const entry of manifest) {
-  const verdict = checkEntry(entry, knownFixes, cleanRuns);
-  console.log(`${entry.commit} ${verdict === "covered" ? "COVERED" : "NOT COVERED"} ${entry.bug}`);
+const scratch = mkdtempSync(join(tmpdir(), "fix-regressions-"));
 
-  if (verdict === "covered") covered.add(git("rev-parse", "--short=7", entry.commit));
-  else console.log(`  ${verdict.replaceAll("\n", "\n  ")}`);
+let failures = 0;
+
+try {
+  const tree = snapshotTree(scratch);
+
+  for (const entry of manifest) {
+    const verdict = checkEntry(tree, entry, knownFixes);
+
+    console.log(`${entry.commit} ${verdict === "covered" ? "COVERED" : "NOT COVERED"} ${entry.bug}`);
+
+    if (verdict === "covered") covered.add(git(root, "rev-parse", "--short=7", entry.commit));
+    else {
+      failures += 1;
+      console.log(`  ${verdict.replaceAll("\n", "\n  ")}`);
+    }
+  }
+} finally {
+  run(["git", "worktree", "remove", "--force", join(scratch, "tree")], root);
+  rmSync(scratch, { recursive: true, force: true });
+  run(["git", "worktree", "prune"], root);
 }
 
 console.log(`fix commits: ${knownFixes.size}`);
 
 console.log(`covered=${covered.size}`);
+
+if (failures > 0) {
+  console.error(`${failures} manifest entries are not covered`);
+  process.exit(1);
+}
