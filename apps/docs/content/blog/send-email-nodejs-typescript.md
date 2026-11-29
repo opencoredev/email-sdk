@@ -221,6 +221,7 @@ With plain Nodemailer, `nodemailer.createTransport({ jsonTransport: true })` ret
 
 ## Related
 
+- [How to send email from Bun](/blog/send-email-bun): the same three approaches on Bun, with a `bun test` example.
 - [Quickstart](/docs/getting-started/quickstart): install Email SDK and send a first email.
 - [Send email from a Next.js server action](/blog/nextjs-server-action-send-email): a validated contact form with retries, a fallback and tests.
 - [Migrate from Nodemailer](/docs/guides/migrate/nodemailer): move existing Nodemailer code to Email SDK and keep SMTP.

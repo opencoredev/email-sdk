@@ -1,7 +1,7 @@
 ---
 title: Install
 description: "Install Email SDK for Node.js 20+ or Bun 1.1+ with npm, pnpm, yarn or bun add, then send email from Bun or Node with ESM imports or CommonJS require."
-lastModified: 2026-11-06
+lastModified: 2026-11-29
 ---
 
 <Steps>
@@ -97,6 +97,8 @@ bun run send.ts
 ```
 
 Provider API adapters such as Resend send with `fetch`, which Bun provides. To check sends without delivering email, use the memory adapter with `bun test`; see [Test email sending](/docs/guides/test-email-behavior).
+
+For Nodemailer over SMTP, a plain `fetch` call and a `Bun.serve` route that sends email, see [How to send email from Bun](/blog/send-email-bun).
 
 <Card title="Quickstart" href="/docs/getting-started/quickstart">
   Create a client and send a validated message.
