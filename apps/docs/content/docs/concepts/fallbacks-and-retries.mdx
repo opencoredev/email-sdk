@@ -3,10 +3,10 @@ title: Retries and provider fallback
 description: "Retry one email provider, then fall back to another, such as Resend to Postmark, without an accidental duplicate: what triggers fallback and how to opt in."
 sidebar:
   label: Retries & fallback
-lastModified: 2026-11-23
+lastModified: 2026-11-29
 ---
 
-To add email fallback between two providers in Node.js, register both adapters on one Email SDK client, name the primary in `defaultAdapter`, and list the backup in `fallback.adapters`. Retries always stay on the current provider; fallback starts only after that provider's last attempt fails. By default fallback continues only when the SDK can prove the first provider did not accept the message: a definite rejection such as a 401 or 422 moves on to the backup, while a timeout or a 5xx stops, because it could mean the email was already sent.
+To add email fallback between two providers in Node.js, register both adapters on one Email SDK client, name the primary in `defaultAdapter`, and list the backup in `fallback.adapters`. Retries always stay on the current provider; fallback starts only after that provider's last attempt fails. Since 3.1.0, fallback continues by default only when the SDK can prove the first provider did not accept the message: a definite rejection such as a 401 or 422 moves on to the backup, while a timeout or a 5xx stops, because it could mean the email was already sent.
 
 ## Fall back from Resend to Postmark
 
@@ -45,7 +45,7 @@ const result = await email.send(
 console.log(result.adapter, result.id); // "resend" or "postmark"
 ```
 
-With this client a send makes up to 3 attempts on Resend, then up to 3 on Postmark. Postmark takes over when Resend definitely rejected the request, such as a 401 for a revoked key, a 403 for an unverified sender domain, or a 422 for an invalid field. It does not take over after a timeout, a network error, a 408, a 409, a 429 or a 5xx, because Resend may have accepted the message. Those failures throw an `EmailRouteError`.
+With this client a send makes up to 3 calls to Resend (the first call plus up to two retries), then up to 3 to Postmark. Postmark takes over when Resend definitely rejected the request, such as a 401 for a revoked key, a 403 for an unverified sender domain, or a 422 for an invalid field. It does not take over after a timeout, a network error, a 408, a 409, a 429 or a 5xx, because Resend may have accepted the message. Those failures throw an `EmailRouteError`.
 
 To fall back after those too, set `onUnknownDelivery: "continue"`:
 

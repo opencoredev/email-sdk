@@ -87,6 +87,7 @@ Longer walkthroughs on the [Email SDK blog](https://email-sdk.dev/blog):
 - [MailHog and Mailpit: test email locally in Node.js](https://email-sdk.dev/blog/mailpit-mailhog-nodejs)
 - [Embed images in email from Node.js](https://email-sdk.dev/blog/embed-images-email-nodejs)
 - [Send email from a Next.js server action](https://email-sdk.dev/blog/nextjs-server-action-send-email)
+- [How to send email from Bun](https://email-sdk.dev/blog/send-email-bun)
 
 ## Telemetry
 

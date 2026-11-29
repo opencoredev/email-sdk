@@ -1,0 +1,245 @@
+---
+title: "How to Send Email from Bun: SMTP, APIs and bun test"
+description: "Send email from Bun with Nodemailer over SMTP, a provider's HTTP API through fetch, or Email SDK with a fallback provider, then test it with bun test."
+type: blog
+date: 2026-11-29
+lastModified: 2026-11-29
+search:
+  tags: ["Bun", "TypeScript", "Nodemailer"]
+---
+
+To send email from Bun, call an email provider's HTTP API with Bun's built-in `fetch`, or install Nodemailer and send over SMTP. Bun has no email API of its own, but it runs Nodemailer and provider SDKs, and it reads API keys from `.env` without dotenv.
+
+This guide shows working TypeScript for three approaches, a `Bun.serve` route that sends a welcome email, and a `bun test` that checks the email without sending one. Every sample ran on Bun 1.4.4 on 2026-11-29 with `@opencoredev/email-sdk` 3.1.0 and Nodemailer 10.6. The SMTP samples sent to a local [Mailpit](/blog/mailpit-mailhog-nodejs) inbox and the HTTP samples ran against a stubbed `fetch`, so no real email went out. To start with Email SDK right away, the [install guide](/docs/getting-started/install#send-email-from-bun) has the `bun add` command and a minimal Bun example.
+
+## Which way to send email from Bun
+
+| | SMTP with Nodemailer | Provider HTTP API with `fetch` | Email SDK |
+| --- | --- | --- | --- |
+| Install | `bun add nodemailer` | Nothing | `bun add @opencoredev/email-sdk` |
+| Works with | Any SMTP server | One provider | 26 provider APIs plus SMTP |
+| Switching providers | Change SMTP settings | Rewrite the request | Change the adapter |
+| Fallback provider | Write it yourself | Write it yourself | Built in, opt-in |
+| Tests without sending | Mailpit or Nodemailer test transports | Stub `fetch` | `memoryAdapter` with `bun test` |
+
+Send from the server only. An API key or SMTP password that ends up in a browser bundle lets anyone send mail from your domain. Verify your sending domain with your provider first; the [email DNS checker](/tools/email-dns-checker) shows whether SPF, DKIM and DMARC resolve.
+
+## Send email over SMTP with Nodemailer
+
+Nodemailer works on Bun as it does on Node.js, because Bun implements the `node:net` and `node:tls` modules it uses. Install it with its types:
+
+```bash
+bun add nodemailer
+bun add -d @types/nodemailer
+```
+
+Put your SMTP settings in `.env`. Bun loads `.env`, `.env.local` and `.env.<NODE_ENV>` before your code runs, so `process.env` and `Bun.env` already hold them.
+
+```bash title=".env"
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=apikey
+SMTP_PASS=your-smtp-password
+```
+
+```ts title="send-smtp.ts"
+import nodemailer from "nodemailer";
+
+const transporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST,
+  port: Number(process.env.SMTP_PORT ?? 587),
+  secure: false,
+  requireTLS: true,
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
+});
+
+const info = await transporter.sendMail({
+  from: "Acme <hello@acme.com>",
+  to: "user@example.com",
+  subject: "Hello from Bun",
+  text: "Sent over SMTP with Nodemailer.",
+});
+
+console.log(info.messageId);
+```
+
+```bash
+bun send-smtp.ts
+```
+
+Port 587 with `secure: false` connects in plain text and upgrades with STARTTLS, and `requireTLS: true` makes Nodemailer refuse to send the password if the upgrade fails. Use port 465 with `secure: true` for TLS from the first byte. Bun runs top-level `await` in any file, so the script needs no wrapper function. A local test inbox such as Mailpit has no TLS, so set `requireTLS: false` only when you point the transport at one.
+
+## Send email with a provider API and fetch
+
+Most email providers take a JSON `POST`, and Bun's `fetch` sends it with no package at all. This example uses the Resend API; SendGrid, Postmark and Mailgun differ only in the URL, the auth header and the field names.
+
+```ts title="send-fetch.ts"
+const response = await fetch("https://api.resend.com/emails", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${Bun.env.RESEND_API_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    from: "Acme <hello@acme.com>",
+    to: ["user@example.com"],
+    subject: "Hello from Bun",
+    text: "Sent with the Resend API and fetch.",
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(`Resend returned ${response.status}: ${await response.text()}`);
+}
+
+const { id } = (await response.json()) as { id: string };
+console.log(id);
+```
+
+Check `response.ok` yourself: `fetch` resolves on a 401 or a 422 just as it does on a 200. The [Resend API guide](/blog/resend-api-nodejs-typescript) covers attachments, idempotency keys and Resend's error codes.
+
+## Send email from Bun with Email SDK
+
+[Email SDK](/docs) wraps SMTP and 26 provider APIs behind one `send()` call, so the code that sends stays the same when you change providers. It runs on Bun 1.1 and later with no extra setup. This client sends through Resend and falls back to SMTP when Resend rejects the request:
+
+```bash
+bun add @opencoredev/email-sdk
+```
+
+```ts title="email.ts"
+import { createEmailClient } from "@opencoredev/email-sdk";
+import { resend } from "@opencoredev/email-sdk/resend";
+import { smtp } from "@opencoredev/email-sdk/smtp";
+
+export const email = createEmailClient({
+  adapters: [
+    resend({ apiKey: Bun.env.RESEND_API_KEY! }),
+    smtp({
+      host: Bun.env.SMTP_HOST!,
+      port: Number(Bun.env.SMTP_PORT ?? 587),
+      auth: { user: Bun.env.SMTP_USER!, pass: Bun.env.SMTP_PASS! },
+    }),
+  ],
+  defaultAdapter: "resend",
+  fallback: { adapters: ["smtp"] },
+});
+```
+
+```ts title="send-sdk.ts"
+import { email } from "./email";
+
+const result = await email.send({
+  from: "Acme <hello@acme.com>",
+  to: "user@example.com",
+  subject: "Hello from Bun",
+  text: "Sent with Email SDK.",
+});
+
+console.log(result.adapter, result.id);
+```
+
+Run it with `bun send-sdk.ts`. It prints `resend` and the Resend email id. When the stubbed Resend API answered 401, the same script printed `smtp` and the message arrived in Mailpit instead (that local run also set `requireTLS: false` on the SMTP adapter, because Mailpit has no TLS). Fallback runs by default only after a definite rejection such as a 401 or 422. After a timeout or a 5xx the client stops and throws, because the first provider may already have sent the email; [retries and provider fallback](/docs/concepts/fallbacks-and-retries) shows how to opt in and what that risks. With `auth` set, the SMTP adapter upgrades the connection with STARTTLS before it sends the password and throws if the server can't.
+
+## How do I send an email from a Bun.serve route?
+
+Import the client into your server file and call `email.send()` inside the route handler.
+
+1. Create the client once in `email.ts`, as above, so every request reuses it.
+2. Add a `POST` route to `Bun.serve` that reads the recipient from the request body.
+3. Await `email.send()` and return the email id.
+
+```ts title="server.ts"
+import { email } from "./email";
+
+Bun.serve({
+  port: 3000,
+  routes: {
+    "/api/welcome": {
+      POST: async (request) => {
+        const { to } = (await request.json()) as { to: string };
+        const result = await email.send({
+          from: "Acme <hello@acme.com>",
+          to,
+          subject: "Welcome to Acme",
+          text: "Your account is ready.",
+        });
+        return Response.json({ id: result.id });
+      },
+    },
+  },
+});
+```
+
+```bash
+curl -X POST localhost:3000/api/welcome -H "content-type: application/json" -d '{"to":"user@example.com"}'
+```
+
+In a real app, check that the caller is allowed to trigger the email and validate `to` before sending, or anyone who finds the route can send mail from your domain.
+
+## Test email sending with bun test
+
+Keep the send in a function that takes the client, then pass a client built on `memoryAdapter()` in tests. The memory adapter keeps every message and never calls a provider.
+
+```ts title="welcome.ts"
+import type { EmailClient } from "@opencoredev/email-sdk";
+
+export async function sendWelcome(email: EmailClient, to: string) {
+  return email.send({
+    from: "Acme <hello@acme.com>",
+    to,
+    subject: "Welcome to Acme",
+    text: "Your account is ready.",
+  });
+}
+```
+
+```ts title="welcome.test.ts"
+import { expect, test } from "bun:test";
+import { createEmailClient } from "@opencoredev/email-sdk";
+import { memoryAdapter } from "@opencoredev/email-sdk/testing";
+import { sendWelcome } from "./welcome";
+
+test("sends the welcome email", async () => {
+  const memory = memoryAdapter();
+  const email = createEmailClient({ adapters: [memory], telemetry: false });
+
+  await sendWelcome(email, "user@example.com");
+
+  expect(memory.raw?.sent).toHaveLength(1);
+  expect(memory.raw?.sent[0]?.message.subject).toBe("Welcome to Acme");
+});
+```
+
+`bun test` runs it in milliseconds with no network. [Test email sending without sending real email](/docs/guides/test-email-behavior) shows how to test retries and fallback the same way, and the Mailpit guide covers checking the rendered message over SMTP.
+
+## Which one should you use?
+
+Use `fetch` with one provider's API for a small app that will stay on that provider. Use Nodemailer when you already have SMTP credentials or need a server that isn't an email API. Use Email SDK when you want to switch providers without rewriting send code, add a fallback provider, or test sends with `bun test` instead of mocking `fetch`.
+
+## FAQ
+
+### Does Bun have a built-in way to send email?
+
+No. Bun has no SMTP client or email API of its own. It gives you `fetch` for provider HTTP APIs and runs Nodemailer for SMTP.
+
+### Does Nodemailer work with Bun?
+
+Yes. In our test Nodemailer 10.6 authenticated and sent a message to a local Mailpit inbox on Bun 1.4.4, with the same code that runs on Node.js.
+
+### Do I need dotenv in Bun?
+
+No. Bun reads `.env`, `.env.local` and the file for the current `NODE_ENV` on startup, so `Bun.env.RESEND_API_KEY` and `process.env.RESEND_API_KEY` work without an import.
+
+### Can I send email from Bun in the browser?
+
+No. Send from server code only, such as a `Bun.serve` route. A key in client code can be read by anyone and used to send mail as you.
+
+## Related
+
+- [How to send email from Node.js and TypeScript](/blog/send-email-nodejs-typescript): the same three approaches on Node.js.
+- [Resend API guide for Node.js and TypeScript](/blog/resend-api-nodejs-typescript): the Resend endpoint, idempotency and errors.
+- [MailHog and Mailpit](/blog/mailpit-mailhog-nodejs): a local SMTP inbox for checking messages.
+- [Resend adapter](/docs/adapters/resend): options and supported fields for Resend in Email SDK.
