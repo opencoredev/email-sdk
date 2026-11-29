@@ -76,6 +76,12 @@ Port 587 with `secure: false` connects in plain text and upgrades with STARTTLS,
 
 Most email providers take a JSON `POST`, and Bun's `fetch` sends it with no package at all. This example uses the Resend API. Other providers change the URL and the field names, and some change more: Mailgun takes form data instead of JSON, and SendGrid answers a successful send with an empty body and puts the message id in the `X-Message-Id` header. The [SendGrid](/blog/sendgrid-api-nodejs-typescript) and [Mailgun](/blog/mailgun-api-nodejs-typescript) guides show those requests.
 
+Add the key to `.env` and replace the sample sender with an address on a domain you verified in Resend:
+
+```bash title=".env"
+RESEND_API_KEY=re_your_api_key
+```
+
 ```ts title="send-fetch.ts"
 const response = await fetch("https://api.resend.com/emails", {
   method: "POST",
@@ -99,7 +105,7 @@ const { id } = (await response.json()) as { id: string };
 console.log(id);
 ```
 
-Check `response.ok` yourself: `fetch` resolves on a 401 or a 422 just as it does on a 200. The [Resend API guide](/blog/resend-api-nodejs-typescript) covers attachments, idempotency keys and Resend's error codes.
+Run it with `bun send-fetch.ts`. Check `response.ok` yourself: `fetch` resolves on a 401 or a 422 just as it does on a 200. The [Resend API guide](/blog/resend-api-nodejs-typescript) covers attachments, idempotency keys and Resend's error codes.
 
 ## Send email from Bun with Email SDK
 
@@ -166,6 +172,7 @@ export async function sendWelcome(email: EmailClient, to: string) {
 
 ```ts title="server.ts"
 import { timingSafeEqual } from "node:crypto";
+import { EmailValidationError } from "@opencoredev/email-sdk";
 import { email } from "./email";
 import { sendWelcome } from "./welcome";
 
@@ -194,11 +201,18 @@ Bun.serve({
           return new Response("Invalid JSON", { status: 400 });
         }
         const to = typeof body === "object" && body !== null && "to" in body ? body.to : undefined;
-        if (typeof to !== "string" || !/^[^@\s]+@[^@\s]+$/.test(to)) {
+        if (typeof to !== "string" || !/^[^@\s,;<>"]+@[^@\s,;<>"]+$/.test(to)) {
           return new Response("Invalid recipient", { status: 400 });
         }
-        const result = await sendWelcome(email, to);
-        return Response.json({ id: result.id });
+        try {
+          const result = await sendWelcome(email, to);
+          return Response.json({ id: result.id });
+        } catch (error) {
+          if (error instanceof EmailValidationError) {
+            return new Response("Invalid message", { status: 400 });
+          }
+          throw error;
+        }
       },
     },
   },
