@@ -33,7 +33,7 @@ bun add nodemailer
 bun add -d @types/nodemailer
 ```
 
-Put your SMTP settings in `.env`. Bun loads `.env`, `.env.<NODE_ENV>` and `.env.local` before your code runs, so `process.env` and `Bun.env` already hold them. Under `bun test`, where `NODE_ENV` is `test`, it skips `.env.local`.
+Put your SMTP settings in `.env`. Bun loads `.env`, then `.env.production`, `.env.test` or `.env.development` to match `NODE_ENV` (development for any other value or none), then `.env.local`, before your code runs, so `process.env` and `Bun.env` already hold them. Under `bun test`, where `NODE_ENV` is `test`, it skips `.env.local`.
 
 ```bash title=".env"
 SMTP_HOST=smtp.example.com
@@ -65,6 +65,8 @@ const info = await transporter.sendMail({
 
 console.log(info.messageId);
 ```
+
+Replace `from` with an address your SMTP server lets you send from and `to` with an inbox you can read, then run it:
 
 ```bash
 bun send-smtp.ts
@@ -276,7 +278,7 @@ Yes. In our test Nodemailer 10.6 authenticated and sent a message to a local Mai
 
 ### Do I need dotenv in Bun?
 
-No. Bun reads `.env`, the file for the current `NODE_ENV` and `.env.local` on startup (it skips `.env.local` under `bun test`), so `Bun.env.RESEND_API_KEY` and `process.env.RESEND_API_KEY` work without an import.
+No. Bun reads `.env`, one of `.env.production`, `.env.test` or `.env.development` depending on `NODE_ENV`, and `.env.local` on startup (it skips `.env.local` under `bun test`), so `Bun.env.RESEND_API_KEY` and `process.env.RESEND_API_KEY` work without an import.
 
 ### Can I send email from Bun in the browser?
 
