@@ -97,7 +97,7 @@
     "codegen": "convex codegen --component-dir src/component",
     "build": "rm -rf dist && tsc -p tsconfig.json",
     "check-types": "tsc -p tsconfig.json --noEmit",
-    "test": "bun test",
+    "test": "bun test --parallel=4",
     "prepack": "if [ \"${EMAIL_SDK_RELEASE_PREBUILT:-0}\" = \"1\" ]; then test -f dist/client/index.js; else bun run build; fi"
   },
   "dependencies": {

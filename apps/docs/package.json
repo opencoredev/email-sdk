@@ -19,7 +19,7 @@
     "adapter-faq:generate": "bun scripts/generate-adapter-faq.ts",
     "adapter-faq:check": "bun scripts/generate-adapter-faq.ts --check",
     "lastmod:generate": "bun run adapter-faq:generate && bun scripts/generate-lastmod.ts",
-    "test": "bun test",
+    "test": "bun test --parallel=4",
     "compare:generate": "bun scripts/generate-compare-pages.ts",
     "compare:check": "bun scripts/generate-compare-pages.ts --check",
     "check-types": "bun scripts/ensure-sdk-built.ts && tsc --noEmit"
