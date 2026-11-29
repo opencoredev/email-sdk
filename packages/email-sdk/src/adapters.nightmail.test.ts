@@ -43,7 +43,9 @@ function nightmailFetch(send: () => Response = () => Response.json(queued, { sta
   return { calls, fetch };
 }
 
-const connectionReset = () => Object.assign(new TypeError("terminated"), { code: "ECONNRESET" });
+/** What Node's fetch raises when the socket closes mid-body. */
+const connectionReset = () =>
+  new TypeError("terminated", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
 
 /** A response whose headers arrived but whose body fails with `error` while it is read. */
 const cutOff = (status: number, error: Error) =>
@@ -329,6 +331,28 @@ describe("Nightmail adapter", () => {
     await expect(client.send(base, { idempotencyKey: "order-1" })).resolves.toMatchObject({ id: "em_123" });
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  test("a send whose receipt body is cut off without a key is not sent again", async () => {
+    let sends = 0;
+
+    const fetch = stubFetch(async () => {
+      sends += 1;
+
+      return cutOff(202, connectionReset());
+    });
+
+    const client = createEmailClient({ adapters: [nightmail({ apiKey: "nm_key", fetch })], retry: { maxAttempts: 2, delay: () => 0 } });
+
+    await expect(client.send(base)).rejects.toThrow();
+    expect(sends).toBe(1);
+
+    const error = await rejectionOf(
+      nightmail({ apiKey: "nm_key", fetch }).send(base, { ...context, idempotencyKey: undefined }),
+      EmailAdapterError,
+    );
+
+    expect(error).toMatchObject({ status: 202, retryable: false, delivery: "unknown" });
   });
 
   test("an upload whose receipt body is cut off is retried before the send", async () => {

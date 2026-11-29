@@ -104,9 +104,7 @@ export function nightmail(
       const attachments = await uploadAttachments(message.attachments ?? [], key, request).catch(
         (cause: unknown) => {
           // Cancellation is the caller's to see, so an abort is never relabelled as a refusal.
-          if (cause instanceof EmailAbortError || (cause instanceof Error && cause.name === "AbortError")) {
-            throw cause;
-          }
+          if (isAbort(cause)) throw cause;
 
           const error = toProviderError("nightmail", cause);
 
@@ -135,7 +133,8 @@ export function nightmail(
         });
       }
 
-      const body = await readReceipt(response);
+      // Nightmail queued the email, so only a keyed retry can recover the receipt without sending twice.
+      const body = await readReceipt(response, { delivery: "unknown", retryable: key !== undefined });
       const id = jsonString(body, "id");
 
       // Nightmail answers a queued send with 202 and status "queued". Anything else does not show
@@ -184,7 +183,7 @@ async function uploadAttachments(
       );
     }
 
-    const id = jsonString(await readReceipt(response), "id");
+    const id = jsonString(await readReceipt(response, { delivery: "not_sent", retryable: true }), "id");
 
     if (!id) {
       throw new EmailAdapterError(
@@ -199,10 +198,28 @@ async function uploadAttachments(
   return ids;
 }
 
-// A body that stops arriving is a transport failure like a dropped connection, so its error
-// propagates for retries and cancellation. Only a body that arrives malformed is a bad receipt.
-async function readReceipt(response: Response): Promise<JsonValue | undefined> {
-  const text = await response.text();
+function isAbort(cause: unknown) {
+  return cause instanceof EmailAbortError || (cause instanceof Error && cause.name === "AbortError");
+}
+
+// A body that stops arriving, such as Node's `TypeError: terminated` on a dropped socket, is a
+// transport failure the caller can retry, unlike a body that arrives malformed. Aborts stay aborts.
+async function readReceipt(
+  response: Response,
+  failure: { delivery: "not_sent" | "unknown"; retryable: boolean },
+): Promise<JsonValue | undefined> {
+  let text: string;
+
+  try {
+    text = await response.text();
+  } catch (cause) {
+    if (isAbort(cause)) throw cause;
+
+    throw new EmailAdapterError(
+      `Nightmail returned ${response.status} but its response body could not be read.`,
+      { adapter: "nightmail", status: response.status, ...failure, cause },
+    );
+  }
 
   return text ? parseJson(text) : undefined;
 }
