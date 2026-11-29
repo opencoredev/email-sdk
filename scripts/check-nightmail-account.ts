@@ -49,10 +49,9 @@ console.log(
   JSON.stringify(
     {
       ok: true,
-      provider: response.provider,
+      adapter: response.adapter,
       check: "send",
       id: response.id,
-      messageId: response.messageId,
     },
     null,
     2,

@@ -105,7 +105,7 @@ Nightmail checks validation, suppression, balance, sending limits, and content s
 
 ## Receive
 
-Nightmail signs every webhook delivery in the Standard Webhooks format (`webhook-id`, `webhook-timestamp`, `webhook-signature`). Create the inbound webhook with `format: "inbound"`, whose body is an `email.received` event carrying the parsed message and, up to 2 MiB, the original MIME.
+Nightmail signs every webhook delivery in the Standard Webhooks format (`webhook-id`, `webhook-timestamp`, `webhook-signature`). Create the inbound webhook with `format: "inbound"`, whose body is an `email.received` event carrying the parsed message and, when the whole body fits Nightmail's 512 KiB webhook limit, the original MIME.
 
 ```ts title="app/api/inbound/route.ts"
 import { handleInbound } from "@opencoredev/email-sdk/inbound";
@@ -124,7 +124,7 @@ export async function POST(request: Request) {
 }
 ```
 
-The parser reads the inlined MIME when it is present. A larger message falls back to Nightmail's parsed text, HTML, headers, and attachment metadata; those attachments carry Nightmail's `downloadUrl` in `url`, which needs an admin API key to download. Nightmail's default thin `nightmail` format carries only IDs, so the parser rejects it. See [Receive email](/docs/guides/receive-email) for the full flow.
+The parser reads the inlined MIME when it is present. A larger message falls back to Nightmail's parsed text, HTML, headers, and attachment metadata. Nightmail caps text and HTML at 256 KiB together and drops them and the headers when the event still does not fit, so check `email.truncated` before treating the message as complete; `email.messageUrl` is Nightmail's API URL for the full message. The attachments carry Nightmail's `downloadUrl` in `url`, which needs a key that can read the message, such as an inbound key scoped to the receiving address. Nightmail's default thin `nightmail` format carries only IDs, so the parser rejects it. See [Receive email](/docs/guides/receive-email) for the full flow.
 
 ## Verify from the CLI
 

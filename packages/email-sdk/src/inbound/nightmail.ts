@@ -74,7 +74,7 @@ function attachments(value: JsonValue | undefined): InboundAttachment[] {
       disposition: jsonText(item.contentDisposition) === "inline" ? "inline" : "attachment",
       url: jsonText(item.downloadUrl),
     }, async () => {
-      throw payloadError(provider, "Nightmail attachment content is not in the webhook; download it from its url with an admin API key.");
+      throw payloadError(provider, "Nightmail attachment content is not in the webhook; download it from its url with a key that can read the message.");
     })];
   });
 }
@@ -89,7 +89,7 @@ function nightmailSecurity(email: JsonObject): InboundSecurity {
 function emailFromParsedData(email: JsonObject, parsed: JsonObject, root: JsonObject): InboundEmail {
   const headers = headerRecord(parsed.headers);
 
-  return {
+  const message: InboundEmail = {
     provider,
     id: jsonText(email.id),
     messageId: firstMessageId(jsonText(parsed.messageId) ?? jsonText(email.messageId)),
@@ -109,12 +109,23 @@ function emailFromParsedData(email: JsonObject, parsed: JsonObject, root: JsonOb
     security: nightmailSecurity(email),
     raw: { kind: "json", value: root },
   };
+
+  // Nightmail marks an event whose bodies or headers it cut or dropped to fit its 512 KiB limit.
+  if (email.bodyTruncated === true) message.truncated = true;
+
+  const messageUrl = jsonText(email.messageUrl);
+
+  if (messageUrl) message.messageUrl = messageUrl;
+
+  return message;
 }
 
 /**
  * Parse a Nightmail webhook created with `format: "inbound"`, whose body is an `email.received`
- * event. The original MIME is parsed when it is inlined (messages up to 2 MiB); a larger
- * message falls back to Nightmail's parsed text, HTML, headers, and attachment metadata.
+ * event. The original MIME is parsed when it is inlined. Nightmail caps the webhook body at
+ * 512 KiB, so a larger message falls back to Nightmail's parsed text, HTML, headers, and
+ * attachment metadata, which Nightmail itself cuts to fit; `truncated` and `messageUrl` then
+ * point at the full stored message.
  */
 export function parseNightmailInbound(payload: InboundRequestPayload): InboundEmail {
   const root = parseJsonObjectBody(provider, payload.body);

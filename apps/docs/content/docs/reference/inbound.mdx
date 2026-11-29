@@ -28,6 +28,8 @@ Import everything on this page from `@opencoredev/email-sdk/inbound`. The module
 | `date`                    | `Date?`               | `Date` header, or the provider's receive time                                       |
 | `security`                | `InboundSecurity`     | `spf`, `dkim`, `dmarc`, `spam`, `virus` verdicts and `spamScore` when known         |
 | `envelope`                | `InboundEnvelope?`    | SMTP `from` and `to`, which can differ from the headers                             |
+| `truncated`               | `boolean?`            | `true` when the provider cut the body to fit its webhook (Nightmail)                |
+| `messageUrl`              | `string?`             | Provider API URL of the full stored message, when the webhook gives one (Nightmail) |
 | `raw`                     | `InboundRawPayload`   | `{ kind: "json", value }`, `{ kind: "form", fields }`, or `{ kind: "mime", bytes }` |
 
 Verdicts are `"pass" | "fail" | "softfail" | "neutral" | "none" | "temperror" | "permerror" | "gray" | "processing_failed" | "unknown"`. They come from fields the provider adds after its own checks (SES receipt verdicts, SendGrid `SPF`/`dkim`, Mandrill `spf`/`dkim`, Lettermint and Primitive auth results, Mailgun `X-Mailgun-*` headers). `Authentication-Results` headers count only when their authserv-id is trusted, because a sender can write that header into the message: JetEmail trusts `smtp.jetsmtp.net`, and `parseCloudflareInbound` and `emailFromMime` take a `trustedAuthServIds` option. Only the topmost header from a trusted server counts, so trust an authserv-id only if that server removes incoming headers that claim it. Spam scores use each provider's scale, so compare them per provider.
@@ -99,7 +101,7 @@ Some providers keep the message, or parts of it, behind their API:
 - `fetchGraphInboundEmail(resource, { getAccessToken })` fetches a Graph message as MIME.
 - `fetchMailtrapInboundEmail(inboxId, messageId, { apiToken })` fetches a Mailtrap message.
 - Brevo and Lettermint attachments download through `read()`. Brevo needs `apiKey`.
-- `parseNightmailInbound` parses the MIME a `format: "inbound"` webhook inlines (up to 2 MiB). A larger message falls back to Nightmail's parsed fields, and its attachments carry Nightmail's `downloadUrl` in `url`, which needs an admin API key, so their `read()` throws.
+- `parseNightmailInbound` parses the MIME a `format: "inbound"` webhook inlines. Nightmail caps the webhook body at 512 KiB, so a larger message falls back to Nightmail's parsed fields, which Nightmail can cut or empty to fit; the email then has `truncated: true` and a `messageUrl` for the full message. Its attachments carry Nightmail's `downloadUrl` in `url`, which needs a key that can read the message, so their `read()` throws.
 - `parsePrimitiveInbound` downloads the raw message when the webhook does not include it, only from `https://*.primitive.dev`. A self-hosted Primitive lists its origins in `downloadOrigins`.
 
 `parseInbound(provider, payload, options?)` dispatches to the right parser and always returns an array. It covers every provider above except Cloudflare, Graph, and Mailtrap, which have no webhook payload to parse.

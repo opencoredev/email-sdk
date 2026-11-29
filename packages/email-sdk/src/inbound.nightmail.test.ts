@@ -87,6 +87,19 @@ describe("Nightmail inbound", () => {
     await expect(email.attachments[0]!.read()).rejects.toMatchObject({ reason: "payload_invalid", provider: "nightmail" });
   });
 
+  test("marks an email Nightmail cut to fit its webhook as truncated, with the full message's url", () => {
+    const messageUrl = "https://nightmail.dev/v1/inbound/messages/msg_01JNIGHTMAIL";
+
+    const cut = withoutRaw()
+      .replace('"textBody": "Where is invoice 41?"', '"textBody": null')
+      .replace('"envelopeRecipients":', `"bodyTruncated": true, "messageUrl": "${messageUrl}", "envelopeRecipients":`);
+
+    const email = parseNightmailInbound({ body: cut });
+
+    expect(email).toMatchObject({ truncated: true, messageUrl, text: undefined });
+    expect(parseNightmailInbound({ body: withoutRaw() })).not.toHaveProperty("truncated");
+  });
+
   test("reports junk mail through security.spam", () => {
     const junk = body.replace('"isJunk": false', '"isJunk": true');
 

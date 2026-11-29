@@ -1,6 +1,6 @@
 import { EmailAbortError, EmailAdapterError, EmailValidationError } from "./errors.js";
 import { snapshotMessageForSend } from "./http.js";
-import { isJsonBoolean, jsonField, jsonString, readJson } from "./internal/decode.js";
+import { isJsonBoolean, jsonField, jsonString, parseJson } from "./internal/decode.js";
 import type { JsonValue } from "./internal/decode.js";
 import type { EmailAdapter, EmailAttachment, EmailMessage } from "./types.js";
 import { emailParts, sendAtIso } from "./payloads.js";
@@ -135,7 +135,7 @@ export function nightmail(
         });
       }
 
-      const body = await readJson(response);
+      const body = await readReceipt(response);
       const id = jsonString(body, "id");
 
       // Nightmail answers a queued send with 202 and status "queued". Anything else does not show
@@ -184,7 +184,7 @@ async function uploadAttachments(
       );
     }
 
-    const id = jsonString(await readJson(response), "id");
+    const id = jsonString(await readReceipt(response), "id");
 
     if (!id) {
       throw new EmailAdapterError(
@@ -197,6 +197,14 @@ async function uploadAttachments(
   }
 
   return ids;
+}
+
+// A body that stops arriving is a transport failure like a dropped connection, so its error
+// propagates for retries and cancellation. Only a body that arrives malformed is a bad receipt.
+async function readReceipt(response: Response): Promise<JsonValue | undefined> {
+  const text = await response.text();
+
+  return text ? parseJson(text) : undefined;
 }
 
 async function toNightmailUpload(attachment: EmailAttachment) {

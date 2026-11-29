@@ -43,6 +43,12 @@ function nightmailFetch(send: () => Response = () => Response.json(queued, { sta
   return { calls, fetch };
 }
 
+const connectionReset = () => Object.assign(new TypeError("terminated"), { code: "ECONNRESET" });
+
+/** A response whose headers arrived but whose body fails with `error` while it is read. */
+const cutOff = (status: number, error: Error) =>
+  new Response(new ReadableStream({ start: (controller) => controller.error(error) }), { status });
+
 const apiError = (status: number, code: string, retryable: boolean) =>
   Response.json({ error: { code, message: "Request refused", requestId: "req_1", retryable } }, { status });
 
@@ -306,6 +312,66 @@ describe("Nightmail adapter", () => {
     await expect(
       client.send({ ...base, attachments: [{ filename: "a.txt", content: "a" }] }),
     ).rejects.toThrow();
+    expect(backup.raw.sent).toHaveLength(0);
+  });
+
+  test("a send whose receipt body is cut off is retried under the same key", async () => {
+    const keys: (string | null)[] = [];
+
+    const fetch = stubFetch(async (_input, init) => {
+      keys.push(new Headers(init?.headers).get("idempotency-key"));
+
+      return keys.length === 1 ? cutOff(202, connectionReset()) : Response.json(queued, { status: 202 });
+    });
+
+    const client = createEmailClient({ adapters: [nightmail({ apiKey: "nm_key", fetch })], retry: { maxAttempts: 2, delay: () => 0 } });
+
+    await expect(client.send(base, { idempotencyKey: "order-1" })).resolves.toMatchObject({ id: "em_123" });
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  test("an upload whose receipt body is cut off is retried before the send", async () => {
+    const calls: string[] = [];
+
+    const fetch = stubFetch(async (input) => {
+      const url = String(input);
+      calls.push(url);
+
+      if (!url.endsWith("/v1/attachments")) return Response.json(queued, { status: 202 });
+
+      return calls.length === 1 ? cutOff(201, connectionReset()) : Response.json({ id: "att_1" }, { status: 201 });
+    });
+
+    const client = createEmailClient({ adapters: [nightmail({ apiKey: "nm_key", fetch })], retry: { maxAttempts: 2, delay: () => 0 } });
+
+    await client.send({ ...base, attachments: [{ filename: "a.txt", content: "a" }] }, { idempotencyKey: "order-1" });
+
+    expect(calls).toEqual([
+      "https://nightmail.dev/v1/attachments",
+      "https://nightmail.dev/v1/attachments",
+      "https://nightmail.dev/v1/emails/send",
+    ]);
+  });
+
+  test("an abort while reading an upload receipt stays an abort and never reaches a fallback adapter", async () => {
+    const calls: string[] = [];
+
+    const fetch = stubFetch(async (input) => {
+      calls.push(String(input));
+
+      return cutOff(201, new DOMException("upload canceled", "AbortError"));
+    });
+
+    const backup = memoryAdapter("backup");
+
+    const client = createEmailClient({
+      adapters: [nightmail({ apiKey: "nm_key", fetch }), backup],
+      fallback: { adapters: ["backup"] },
+    });
+
+    await expect(client.send({ ...base, attachments: [{ filename: "a.txt", content: "a" }] })).rejects.toThrow();
+    expect(calls).toEqual(["https://nightmail.dev/v1/attachments"]);
     expect(backup.raw.sent).toHaveLength(0);
   });
 

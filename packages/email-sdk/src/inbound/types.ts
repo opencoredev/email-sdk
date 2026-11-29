@@ -163,6 +163,13 @@ export interface InboundEmail {
   date?: Date;
   security: InboundSecurity;
   envelope?: InboundEnvelope;
+  /**
+   * True when the provider cut or left out part of the message to fit its webhook, so `text`,
+   * `html`, or `headers` can be incomplete. Fetch the full message from `messageUrl`.
+   */
+  truncated?: boolean;
+  /** The provider's API URL for the full stored message, when the webhook gives one. */
+  messageUrl?: string;
   raw: InboundRawPayload;
 }
 
