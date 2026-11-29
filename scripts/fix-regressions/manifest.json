@@ -78,5 +78,12 @@
     "bug": "A static idempotency-key adapter header overrode or was joined with the per-send idempotency key in the Resend and JetEmail requests",
     "test": "packages/email-sdk/src/idempotency-key.property.test.ts",
     "revert": "scripts/fix-regressions/97ab553.patch"
+  },
+  {
+    "commit": "76fc0ef",
+    "pr": 37,
+    "bug": "Scaleway, Plunk, Mailtrap and Loops request bodies did not match their provider docs: string addresses and a header object for Scaleway and Plunk, and replyTo, headers, metadata and attachments rejected or dropped",
+    "test": "packages/email-sdk/src/provider-request-bodies.property.test.ts",
+    "revert": "scripts/fix-regressions/76fc0ef.patch"
   }
 ]

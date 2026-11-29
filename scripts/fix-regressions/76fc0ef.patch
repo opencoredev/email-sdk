@@ -1,0 +1,224 @@
+diff --git a/packages/email-sdk/src/loops.ts b/packages/email-sdk/src/loops.ts
+index 9c1ed18..8662318 100644
+--- a/packages/email-sdk/src/loops.ts
++++ b/packages/email-sdk/src/loops.ts
+@@ -1,6 +1,6 @@
+ import { EmailValidationError } from "./errors.js";
+ import { firstString, jsonProvider } from "./http.js";
+-import { base64Attachments, formatAddress, formatAddresses } from "./payloads.js";
++import { formatAddress, formatAddresses } from "./payloads.js";
+ import type { EmailAdapter, EmailNativePassthrough } from "./types.js";
+ import {
+   SUPPORTED_MESSAGE_FIELDS,
+@@ -49,10 +49,9 @@ export function loops(
+     headers: () => ({
+       Authorization: `Bearer ${options.apiKey}`,
+     }),
+-    async buildPayload(message, native: LoopsNativeOptions | undefined) {
++    buildPayload(message, native: LoopsNativeOptions | undefined) {
+       assertSupportedMessageFields("loops", message, SUPPORTED_MESSAGE_FIELDS.loops);
+       const recipients = formatAddresses(message.to);
+-      const attachments = await base64Attachments(message);
+ 
+       if (recipients.length !== 1) {
+         throw new EmailValidationError("loops only supports one recipient per transactional send.");
+@@ -70,11 +69,6 @@ export function loops(
+           ...message.metadata,
+           ...native?.dataVariables,
+         },
+-        attachments: attachments?.map((attachment) => ({
+-          filename: attachment.filename,
+-          contentType: attachment.contentType ?? "application/octet-stream",
+-          data: attachment.content,
+-        })),
+       };
+     },
+     fetch: options.fetch,
+diff --git a/packages/email-sdk/src/mailtrap.ts b/packages/email-sdk/src/mailtrap.ts
+index 67d9872..d3421fc 100644
+--- a/packages/email-sdk/src/mailtrap.ts
++++ b/packages/email-sdk/src/mailtrap.ts
+@@ -6,8 +6,6 @@ import {
+   base64Attachments,
+   commonHeadersObject,
+   optionalApiAddresses,
+-  optionalSingleApiAddress,
+-  stringMetadata,
+ } from "./payloads.js";
+ import type { EmailAdapter, EmailNativePassthrough } from "./types.js";
+ import {
+@@ -51,12 +49,10 @@ export function mailtrap(
+         to: apiAddresses(message.to),
+         cc: optionalApiAddresses(message.cc),
+         bcc: optionalApiAddresses(message.bcc),
+-        reply_to: optionalSingleApiAddress("mailtrap", "replyTo", message.replyTo),
+         subject: message.subject,
+         html: message.html,
+         text: message.text,
+         headers: commonHeadersObject(message),
+-        custom_variables: stringMetadata(message.metadata),
+         category: message.tags?.[0]?.value,
+         attachments: attachments?.map((attachment) => ({
+           filename: attachment.filename,
+diff --git a/packages/email-sdk/src/plunk.ts b/packages/email-sdk/src/plunk.ts
+index f60521b..46a3deb 100644
+--- a/packages/email-sdk/src/plunk.ts
++++ b/packages/email-sdk/src/plunk.ts
+@@ -1,13 +1,7 @@
+ import { firstString, jsonProvider } from "./http.js";
+ import { jsonArray, jsonField, jsonString } from "./internal/decode.js";
+ import type { JsonValue } from "./internal/decode.js";
+-import {
+-  apiAddress,
+-  apiAddresses,
+-  base64Attachments,
+-  commonHeadersObject,
+-  optionalSingleApiAddress,
+-} from "./payloads.js";
++import { formatAddress, formatAddresses } from "./payloads.js";
+ import type { EmailAdapter, EmailNativePassthrough } from "./types.js";
+ import {
+   SUPPORTED_MESSAGE_FIELDS,
+@@ -36,26 +30,15 @@ export function plunk(
+     baseUrl: options.baseUrl ?? "https://next-api.useplunk.com",
+     endpoint: "/v1/send",
+     headers: () => ({ Authorization: `Bearer ${options.apiKey}` }),
+-    async buildPayload(message) {
++    buildPayload(message) {
+       assertSupportedMessageFields("plunk", message, SUPPORTED_MESSAGE_FIELDS.plunk);
+-      const attachments = await base64Attachments(message);
+-      const replyTo = optionalSingleApiAddress("plunk", "replyTo", message.replyTo);
+ 
+       return {
+-        to: apiAddresses(message.to),
+-        from: apiAddress(message.from),
++        to: formatAddresses(message.to),
++        from: formatAddress(message.from),
+         subject: message.subject,
+         body: message.html || message.text,
+         data: message.metadata,
+-        headers: commonHeadersObject(message),
+-        reply: replyTo?.email,
+-        attachments: attachments?.map((attachment) => ({
+-          filename: attachment.filename,
+-          content: attachment.content,
+-          contentType: attachment.contentType ?? "application/octet-stream",
+-          contentId: attachment.contentId,
+-          disposition: attachment.disposition,
+-        })),
+       };
+     },
+     fetch: options.fetch,
+diff --git a/packages/email-sdk/src/scaleway.ts b/packages/email-sdk/src/scaleway.ts
+index fa18b64..baf6ebe 100644
+--- a/packages/email-sdk/src/scaleway.ts
++++ b/packages/email-sdk/src/scaleway.ts
+@@ -1,13 +1,13 @@
+ import { EmailValidationError } from "./errors.js";
+ import { firstString, jsonProvider } from "./http.js";
+ import { jsonArray } from "./internal/decode.js";
+-import { apiAddress, apiAddresses, base64Attachments, optionalApiAddresses } from "./payloads.js";
+-import type { EmailMessage, EmailAdapter, EmailNativePassthrough } from "./types.js";
++import { formatAddress, optionalStringAddresses } from "./payloads.js";
++import type { EmailAdapter, EmailNativePassthrough } from "./types.js";
+ import {
+   SUPPORTED_MESSAGE_FIELDS,
+   assertSupportedMessageFields,
+   formatAddresses,
+-  headersToArray,
++  headersToObject,
+   arrayify,
+   headerList,
+   type MessageRules,
+@@ -46,25 +46,19 @@ export function scaleway(
+     headers: () => ({
+       "X-Auth-Token": options.secretKey,
+     }),
+-    async buildPayload(message) {
++    buildPayload(message) {
+       assertSupportedMessageFields("scaleway", message, SUPPORTED_MESSAGE_FIELDS.scaleway);
+-      const attachments = await base64Attachments(message);
+ 
+       return {
+         project_id: options.projectId,
+-        from: apiAddress(message.from),
+-        to: apiAddresses(message.to),
+-        cc: optionalApiAddresses(message.cc),
+-        bcc: optionalApiAddresses(message.bcc),
++        from: formatAddress(message.from),
++        to: formatAddresses(message.to),
++        cc: optionalStringAddresses(message.cc),
++        bcc: optionalStringAddresses(message.bcc),
+         subject: message.subject,
+         text: message.text,
+         html: message.html,
+-        additional_headers: scalewayHeaders(message),
+-        attachments: attachments?.map((attachment) => ({
+-          name: attachment.filename,
+-          type: attachment.contentType ?? "application/octet-stream",
+-          content: attachment.content,
+-        })),
++        additional_headers: headersToObject(message.headers),
+       };
+     },
+     fetch: options.fetch,
+@@ -78,25 +72,3 @@ export function scaleway(
+     },
+   });
+ }
+-
+-function scalewayHeaders(message: EmailMessage) {
+-  const headers =
+-    headersToArray(message.headers)?.map((header) => ({
+-      key: header.name,
+-      value: header.value,
+-    })) ?? [];
+-
+-  const replyTo = formatAddresses(message.replyTo).join(", ");
+-
+-  if (replyTo) {
+-    if (headers.some((header) => header.key.toLowerCase() === "reply-to")) {
+-      throw new EmailValidationError(
+-        "scaleway cannot set replyTo when headers already include Reply-To.",
+-      );
+-    }
+-
+-    headers.push({ key: "Reply-To", value: replyTo });
+-  }
+-
+-  return headers.length > 0 ? headers : undefined;
+-}
+diff --git a/packages/email-sdk/src/utils.ts b/packages/email-sdk/src/utils.ts
+index 09c598e..206e5c9 100644
+--- a/packages/email-sdk/src/utils.ts
++++ b/packages/email-sdk/src/utils.ts
+@@ -882,7 +882,7 @@ export const SUPPORTED_MESSAGE_FIELDS = {
+     sendAt: true,
+   },
+   iterable: { metadata: true },
+-  loops: { attachments: true, metadata: true },
++  loops: { metadata: true },
+   sequenzy: { replyTo: true, attachments: true, metadata: true },
+   jetemail: { cc: true, bcc: true, replyTo: true, headers: true, attachments: true },
+   lettermint: {
+@@ -905,17 +905,9 @@ export const SUPPORTED_MESSAGE_FIELDS = {
+     sendAt: true,
+   },
+   primitive: { attachments: true },
+-  plunk: { replyTo: true, headers: true, attachments: true, metadata: true },
+-  mailtrap: {
+-    cc: true,
+-    bcc: true,
+-    replyTo: true,
+-    headers: true,
+-    attachments: true,
+-    tags: true,
+-    metadata: true,
+-  },
+-  scaleway: { cc: true, bcc: true, replyTo: true, headers: true, attachments: true },
++  plunk: { metadata: true },
++  mailtrap: { cc: true, bcc: true, headers: true, attachments: true, tags: true },
++  scaleway: { cc: true, bcc: true, headers: true },
+   zeptomail: { cc: true, bcc: true, replyTo: true, attachments: true },
+   mailpace: { cc: true, bcc: true, replyTo: true },
+   smtp: { cc: true, bcc: true, replyTo: true, headers: true, attachments: true },
