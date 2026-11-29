@@ -58,6 +58,12 @@ async function buildModule(source) {
     compilerOptions,
   });
 
+  // A relative import() would load the ESM sibling from CommonJS and split module state, and the
+  // graph walk only follows require(), so it fails the build instead.
+  if (/\bimport\(\s*["'`]\.\.?\//.test(outputText)) {
+    throw new Error(`${relative(packageDir, source)} has a relative dynamic import, which the CommonJS build cannot follow`);
+  }
+
   for (const [, specifier] of outputText.matchAll(localRequire)) {
     pending.push(await sourceFile(resolve(dirname(source), specifier)));
   }

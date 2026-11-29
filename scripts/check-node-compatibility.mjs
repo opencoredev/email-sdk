@@ -43,7 +43,7 @@ try {
       return subpath === "." ? packageJson.name : `${packageJson.name}${subpath.slice(1)}`;
     });
 
-    // Exports are lazy getters in Bun's CommonJS output, so read every one: a broken bundle can
+    // Re-exports are lazy getters in the CommonJS output, so read every one: a broken module can
     // load fine and only throw when a consumer touches createEmailClient. Each subpath must also
     // expose the same export names as its ESM build, so a dropped export fails too.
     await writeFile(
