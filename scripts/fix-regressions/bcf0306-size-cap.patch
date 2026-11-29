@@ -1,0 +1,72 @@
+diff --git a/packages/convex-email/src/node/attachments.ts b/packages/convex-email/src/node/attachments.ts
+index d4048b8..66ae8a4 100644
+--- a/packages/convex-email/src/node/attachments.ts
++++ b/packages/convex-email/src/node/attachments.ts
+@@ -119,7 +119,7 @@ export async function fetchAttachment(
+         throw new Error(`Attachment "${filename}" was sent with unsupported content encoding "${encoding}".`);
+       }
+ 
+-      return await readAttachmentBody(response, filename);
++      return await response.arrayBuffer();
+     }
+   } catch (error) {
+     if (controller.signal.aborted) {
+@@ -346,58 +346,6 @@ function safeRedirectTarget(location: string, base: URL, filename: string) {
+   return safeAttachmentUrl(target.toString(), filename);
+ }
+ 
+-async function readAttachmentBody(response: Response, filename: string): Promise<ArrayBuffer> {
+-  const contentLength = response.headers.get("content-length");
+-
+-  if (contentLength && Number(contentLength) > MAX_ATTACHMENT_BYTES) {
+-    await response.body?.cancel();
+-    throw new Error(
+-      `Attachment "${filename}" exceeds the ${MAX_ATTACHMENT_BYTES}-byte size limit.`,
+-    );
+-  }
+-
+-  if (!response.body) {
+-    return new ArrayBuffer(0);
+-  }
+-
+-  const reader = response.body.getReader();
+-  const chunks: Uint8Array[] = [];
+-  let size = 0;
+-
+-  try {
+-    while (true) {
+-      const { done, value } = await reader.read();
+-
+-      if (done) {
+-        break;
+-      }
+-
+-      size += value.byteLength;
+-
+-      if (size > MAX_ATTACHMENT_BYTES) {
+-        await reader.cancel();
+-        throw new Error(
+-          `Attachment "${filename}" exceeds the ${MAX_ATTACHMENT_BYTES}-byte size limit.`,
+-        );
+-      }
+-
+-      chunks.push(value);
+-    }
+-  } finally {
+-    reader.releaseLock();
+-  }
+-
+-  const content = new Uint8Array(size);
+-  let offset = 0;
+-
+-  for (const chunk of chunks) {
+-    content.set(chunk, offset);
+-    offset += chunk.byteLength;
+-  }
+-
+-  return content.buffer;
+-}
+-
+ function hostnameOf(url: URL) {
+   return url.hostname
+     .toLowerCase()

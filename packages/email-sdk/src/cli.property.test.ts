@@ -83,11 +83,16 @@ const tlsSpellings = fc.record({
   "allow-insecure-auth": spellings("allow-insecure-auth"),
 });
 
-/** A plaintext SMTP server that offers AUTH, refuses STARTTLS, and records every command verb. */
+/**
+ * A plaintext SMTP server that offers AUTH, refuses STARTTLS, and records every command verb.
+ * A client hanging up mid-handshake (a TLS attempt) is part of the protocol, so socket errors only
+ * close that socket; server-level errors are fixture failures and are reported separately.
+ */
 async function plaintextAuthServer() {
   const commands: string[] = [];
   const sockets = new Set<net.Socket>();
   const closed: Promise<void>[] = [];
+  const failures: Error[] = [];
 
   const server = net.createServer((socket) => {
     sockets.add(socket);
@@ -130,13 +135,21 @@ async function plaintextAuthServer() {
     });
   });
 
-  server.on("error", () => server.close());
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  server.on("error", (error) => failures.push(error));
   // SAFETY: a server listening on a TCP host and port reports an AddressInfo, never a pipe path.
   const { port } = server.address() as net.AddressInfo;
 
   return {
     commands,
+    failures,
+    connections: () => sockets.size,
     port: String(port),
     /** Waits, at most until the deadline, for the CLI's connections to close so every command is recorded. */
     drain: async (deadlineMs: number) => {
@@ -158,17 +171,15 @@ async function plaintextAuthServer() {
   };
 }
 
-async function sendThroughCli(spelled: TlsSpellings) {
-  const server = await plaintextAuthServer();
-
-  const proc = Bun.spawn({
+function spawnCli(spelled: TlsSpellings, port: string) {
+  return Bun.spawn({
     cmd: [
       "bun",
       "--no-env-file",
       "src/cli.ts",
       ...baseArgs,
       "--port",
-      server.port,
+      port,
       ...settings.flatMap((setting) => spelled[setting].args),
     ],
     cwd: new URL("..", import.meta.url).pathname,
@@ -189,14 +200,29 @@ async function sendThroughCli(spelled: TlsSpellings) {
     stdout: "ignore",
     stderr: "pipe",
   });
+}
+
+/** Runs one CLI send against the fixture; infrastructure failures throw plain errors, never expect() failures. */
+async function sendThroughCli(spelled: TlsSpellings) {
+  const server = await plaintextAuthServer();
+  let proc: ReturnType<typeof spawnCli> | undefined;
 
   try {
+    proc = spawnCli(spelled, server.port);
     const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
     await server.drain(1_000);
 
-    return { stderr, exitCode, commands: [...server.commands] };
+    if (proc.signalCode !== null) {
+      throw new Error(`CLI child was killed by ${proc.signalCode} before it finished.`);
+    }
+
+    const [failure] = server.failures;
+
+    if (failure) throw new Error(`SMTP fixture failed: ${failure.message}`);
+
+    return { stderr, exitCode, commands: [...server.commands], connections: server.connections() };
   } finally {
-    proc.kill("SIGKILL");
+    proc?.kill("SIGKILL");
     await server.stop();
   }
 }
@@ -207,18 +233,20 @@ describe("fix c77fd08 (#364): CLI requires TLS for SMTP auth unless explicitly a
     async () => {
       await fc.assert(
         fc.asyncProperty(tlsSpellings, async (spelled) => {
-          const { stderr, exitCode, commands } = await sendThroughCli(spelled);
+          const { stderr, exitCode, commands, connections } = await sendThroughCli(spelled);
           const intents = settings.map((setting) => spelled[setting].intent);
 
           if (intents.includes("malformed")) {
-            expect({ exitCode, commands, rejected: stderr.includes("must be true or false") }).toEqual({
+            expect({ exitCode, connections, rejected: stderr.includes("must be true or false") }).toEqual({
               exitCode: 1,
-              commands: [],
+              connections: 0,
               rejected: true,
             });
 
             return;
           }
+
+          if (connections === 0) throw new Error(`CLI never reached the SMTP fixture: ${stderr}`);
 
           const plaintextAuthAllowed =
             spelled["allow-insecure-auth"].intent === "on" &&

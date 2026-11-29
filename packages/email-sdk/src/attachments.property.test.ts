@@ -5,7 +5,6 @@ import { EmailValidationError } from "./errors.js";
 import { memoryAdapter } from "./testing.js";
 import type { EmailAttachment, EmailMessage } from "./types.js";
 import { message } from "../test-support/core-fixtures.js";
-import { rejectionOf } from "../test-support/assertions.js";
 
 const attachment: fc.Arbitrary<EmailAttachment> = fc.record({
   filename: fc.string({ minLength: 1, maxLength: 12 }),
@@ -60,9 +59,8 @@ describe("fix 445d658 (#347): empty attachment entries are rejected with EmailVa
       fc.asyncProperty(listWithEmptyEntry, async ({ index, attachments }) => {
         const { sending, sent } = sendWithAttachments(attachments);
 
-        const error = await rejectionOf(sending, EmailValidationError);
-
-        expect(error.message).toBe(`Email message attachments[${index}] must be an object.`);
+        await expect(sending).rejects.toBeInstanceOf(EmailValidationError);
+        await expect(sending).rejects.toThrow(`Email message attachments[${index}] must be an object.`);
         expect(sent).toHaveLength(0);
       }),
       { numRuns: 200 },
@@ -74,9 +72,8 @@ describe("fix 445d658 (#347): empty attachment entries are rejected with EmailVa
       fc.asyncProperty(notAList, async (attachments) => {
         const { sending, sent } = sendWithAttachments(attachments);
 
-        const error = await rejectionOf(sending, EmailValidationError);
-
-        expect(error.message).toBe("Email message attachments must be an array.");
+        await expect(sending).rejects.toBeInstanceOf(EmailValidationError);
+        await expect(sending).rejects.toThrow("Email message attachments must be an array.");
         expect(sent).toHaveLength(0);
       }),
       { numRuns: 200 },

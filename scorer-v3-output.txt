@@ -1,0 +1,7 @@
+fast-check seed: 737745162
+98b12ed COVERED The Build Output config Vercel serves lacked the site's security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Content-Security-Policy), because Vercel ignores vercel.json headers for Build Output deploys
+98b12ed COVERED /?mode=agent served the HTML homepage instead of the agent guide, because Vercel ignores vercel.json rewrites for Build Output deploys
+e6ae7d2 COVERED A nested archived docs index.md URL (/docs/v/<release>/<slug>/index.md) did not resolve to its page; only the top-level index.md did
+2640992 COVERED email-sdk doctor reported an adapter unconfigured when its credentials were passed as flags instead of environment variables
+fix commits: 45
+covered=3

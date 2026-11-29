@@ -1,8 +1,8 @@
 diff --git a/apps/docs/lib/vercel-config-patch.ts b/apps/docs/lib/vercel-config-patch.ts
-index af4b9de..e0a2ea4 100644
+index af4b9de..5f26e36 100644
 --- a/apps/docs/lib/vercel-config-patch.ts
 +++ b/apps/docs/lib/vercel-config-patch.ts
-@@ -184,13 +184,11 @@ export function patchVercelRoutes({
+@@ -184,7 +184,6 @@ export function patchVercelRoutes({
    const existingSignatures = new Set(syncedRoutes.map((route) => routeSignature(route)));
  
    const missingSiteRoutes = [
@@ -10,9 +10,3 @@ index af4b9de..e0a2ea4 100644
      markdownContentTypeRoute,
      ...(syncedRoutes.some(isHomeLinkRoute)
        ? []
-       : [{ src: "^/$", headers: { Link: homeLinkMerged }, continue: true }]),
-     ...archivedIndexMdRedirects,
--    agentModeRoute,
-   ].filter((route) => !existingSignatures.has(routeSignature(route)));
- 
-   if (missingSiteRoutes.length === 0 && JSON.stringify(syncedRoutes) === JSON.stringify(routes)) {

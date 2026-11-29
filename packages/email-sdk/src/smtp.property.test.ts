@@ -10,9 +10,15 @@ type RejectStage = "MAIL" | "RCPT" | "DATA" | "END";
 
 type Rejection = { stage: RejectStage; code: number; text: string };
 
-/** A plaintext SMTP server that accepts every command until the planned stage, then replies with the planned code. */
+/**
+ * A plaintext SMTP server that accepts every command until the planned stage, then replies with the
+ * planned code. It records whether that reply went out and any server-level error, so a send that
+ * failed for some other reason is reported as a fixture failure instead of a classification result.
+ */
 async function rejectingServer(rejection: Rejection) {
   const sockets = new Set<net.Socket>();
+  const failures: Error[] = [];
+  let rejectionSent = false;
 
   const server = net.createServer((socket) => {
     sockets.add(socket);
@@ -22,10 +28,13 @@ async function rejectingServer(rejection: Rejection) {
     let buffered = "";
     let inData = false;
 
-    const reply = (stage: RejectStage, ok: string) =>
-      socket.write(
-        stage === rejection.stage ? `${rejection.code} ${rejection.text}\r\n` : `${ok}\r\n`,
-      );
+    const reply = (stage: RejectStage, ok: string) => {
+      if (stage !== rejection.stage) return socket.write(`${ok}\r\n`);
+
+      rejectionSent = true;
+
+      return socket.write(`${rejection.code} ${rejection.text}\r\n`);
+    };
 
     socket.on("data", (chunk: string) => {
       buffered += chunk;
@@ -58,12 +67,21 @@ async function rejectingServer(rejection: Rejection) {
     });
   });
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  server.on("error", (error) => failures.push(error));
   // SAFETY: a server listening on a TCP host and port reports an AddressInfo, never a pipe path.
   const { port } = server.address() as net.AddressInfo;
 
   return {
     port,
+    failures,
+    rejectionSent: () => rejectionSent,
     stop: async () => {
       for (const socket of sockets) socket.destroy();
 
@@ -72,8 +90,10 @@ async function rejectingServer(rejection: Rejection) {
   };
 }
 
+/** Sends through the fixture; infrastructure failures throw plain errors, never expect() failures. */
 async function sendRejected(rejection: Rejection): Promise<EmailAdapterError> {
   const server = await rejectingServer(rejection);
+  let failure: EmailAdapterError | undefined;
 
   try {
     await smtp({ host: "127.0.0.1", port: server.port, timeoutMs: 2_000 }).send(
@@ -81,13 +101,25 @@ async function sendRejected(rejection: Rejection): Promise<EmailAdapterError> {
       context,
     );
   } catch (error) {
-    if (error instanceof EmailAdapterError) return error;
-    throw error;
+    if (!(error instanceof EmailAdapterError)) throw error;
+    failure = error;
   } finally {
     await server.stop();
   }
 
-  throw new Error(`SMTP send succeeded despite a ${rejection.code} reply at ${rejection.stage}.`);
+  const [fixtureFailure] = server.failures;
+
+  if (fixtureFailure) throw new Error(`SMTP fixture failed: ${fixtureFailure.message}`);
+
+  if (!server.rejectionSent()) {
+    throw new Error(
+      `The fixture never sent ${rejection.code} at ${rejection.stage}: ${failure?.message ?? "the send succeeded"}`,
+    );
+  }
+
+  if (!failure) throw new Error(`SMTP send succeeded despite a ${rejection.code} reply at ${rejection.stage}.`);
+
+  return failure;
 }
 
 const replyTexts = fc.oneof(

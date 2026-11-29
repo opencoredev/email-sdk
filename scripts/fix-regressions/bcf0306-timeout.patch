@@ -1,0 +1,34 @@
+diff --git a/packages/convex-email/src/node/attachments.ts b/packages/convex-email/src/node/attachments.ts
+index d4048b8..ab77ee7 100644
+--- a/packages/convex-email/src/node/attachments.ts
++++ b/packages/convex-email/src/node/attachments.ts
+@@ -50,8 +50,6 @@ export const MAX_ATTACHMENT_REDIRECTS = 3;
+ 
+ export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+ 
+-const ATTACHMENT_FETCH_TIMEOUT_MS = 10_000;
+-
+ export async function hydrateAttachment(
+   attachment: ConvexEmailAttachment,
+   options: AttachmentFetchOptions = {},
+@@ -79,11 +77,6 @@ export async function fetchAttachment(
+   let url = safeAttachmentUrl(value, filename);
+   const controller = new AbortController();
+ 
+-  const timeout = setTimeout(
+-    () => controller.abort(),
+-    options.timeoutMs ?? ATTACHMENT_FETCH_TIMEOUT_MS,
+-  );
+-
+   try {
+     for (let redirects = 0; redirects <= MAX_ATTACHMENT_REDIRECTS; redirects += 1) {
+       const addresses = await publicAddressesFor(url, filename, resolveHost, controller.signal);
+@@ -127,8 +120,6 @@ export async function fetchAttachment(
+     }
+ 
+     throw error;
+-  } finally {
+-    clearTimeout(timeout);
+   }
+ 
+   throw new Error(`Attachment "${filename}" exceeded the redirect limit.`);

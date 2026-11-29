@@ -220,9 +220,15 @@ describe("fix a7044db: a binding send that resolves without a result still succe
       fc.asyncProperty(messageArbitrary, resultArbitrary, async (generated, result) => {
         const { binding } = recordingBinding(result);
 
-        const response = await cloudflare({ binding }).send(messageInput(generated), context);
+        // A rejected send becomes the compared value, so the contract fails through expect().
+        const outcome = await cloudflare({ binding })
+          .send(messageInput(generated), context)
+          .then(
+            (response) => response,
+            (failure: Error) => failure,
+          );
 
-        expect(response).toEqual({
+        expect(outcome).toEqual({
           adapter: "cloudflare",
           id: result?.messageId,
           accepted: recipientsOf(generated),

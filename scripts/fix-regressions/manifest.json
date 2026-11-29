@@ -138,10 +138,38 @@
   {
     "commit": "bcf0306",
     "pr": 191,
-    "bug": "remote attachment fetches followed redirects without revalidating the target, buffered unbounded bodies, and had no timeout",
+    "bug": "remote attachment fetches followed redirects without revalidating each target URL",
     "test": "packages/convex-email/src/attachments.property.test.ts",
     "property": "every redirect hop is revalidated, so a redirect cannot reach an unsafe URL",
     "revert": "scripts/fix-regressions/bcf0306.patch",
+    "ported": [
+      {
+        "file": "packages/convex-email/src/node/attachments.ts",
+        "reason": "fetchAttachment was in src/component/providers.ts; 7c01879 (#239) moved it to src/component/attachments.ts and a8975b5 (#341) to src/node/attachments.ts"
+      }
+    ]
+  },
+  {
+    "commit": "bcf0306",
+    "pr": 191,
+    "bug": "remote attachment fetches buffered the whole response body with no size cap",
+    "test": "packages/convex-email/src/attachments.property.test.ts",
+    "property": "a body over the size limit is refused, with or without a content-length header",
+    "revert": "scripts/fix-regressions/bcf0306-size-cap.patch",
+    "ported": [
+      {
+        "file": "packages/convex-email/src/node/attachments.ts",
+        "reason": "fetchAttachment was in src/component/providers.ts; 7c01879 (#239) moved it to src/component/attachments.ts and a8975b5 (#341) to src/node/attachments.ts"
+      }
+    ]
+  },
+  {
+    "commit": "bcf0306",
+    "pr": 191,
+    "bug": "remote attachment fetches had no timeout, so a stalled resolver or server hung the send",
+    "test": "packages/convex-email/src/attachments.property.test.ts",
+    "property": "a stalled resolver or server is aborted by the fetch timeout",
+    "revert": "scripts/fix-regressions/bcf0306-timeout.patch",
     "ported": [
       {
         "file": "packages/convex-email/src/node/attachments.ts",
@@ -176,14 +204,28 @@
   {
     "commit": "98b12ed",
     "pr": 321,
-    "bug": "The Build Output config Vercel serves lacked the site's security headers and the /?mode=agent rewrite, because Vercel ignores vercel.json headers and rewrites for Build Output deploys",
+    "bug": "The Build Output config Vercel serves lacked the site's security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Content-Security-Policy), because Vercel ignores vercel.json headers for Build Output deploys",
     "test": "apps/docs/lib/vercel-config-patch.property.test.ts",
     "property": "every path gets the security headers, whatever routes blume build wrote",
-    "revert": "scripts/fix-regressions/98b12ed.patch",
+    "revert": "scripts/fix-regressions/98b12ed-headers.patch",
     "ported": [
       {
         "file": "apps/docs/lib/vercel-config-patch.ts",
-        "reason": "The fix merged vercelRoutes into Nitro's config.json via apps/fumadocs/vite.config.ts; after the Blume migration patchVercelRoutes in apps/docs/lib/vercel-config-patch.ts splices the same header routes and agent rewrite into .vercel/output/config.json"
+        "reason": "The fix merged vercelRoutes' header routes into Nitro's config.json via apps/fumadocs/vite.config.ts; after the Blume migration patchVercelRoutes in apps/docs/lib/vercel-config-patch.ts splices the same header routes into .vercel/output/config.json"
+      }
+    ]
+  },
+  {
+    "commit": "98b12ed",
+    "pr": 321,
+    "bug": "/?mode=agent served the HTML homepage instead of the agent guide, because Vercel ignores vercel.json rewrites for Build Output deploys",
+    "test": "apps/docs/lib/vercel-config-patch.property.test.ts",
+    "property": "/?mode=agent serves the agent guide, whatever other query parameters come with it",
+    "revert": "scripts/fix-regressions/98b12ed-agent-rewrite.patch",
+    "ported": [
+      {
+        "file": "apps/docs/lib/vercel-config-patch.ts",
+        "reason": "The fix merged the agentModeRoute rewrite into Nitro's config.json via apps/fumadocs/vite.config.ts; after the Blume migration patchVercelRoutes in apps/docs/lib/vercel-config-patch.ts splices the same rewrite into .vercel/output/config.json"
       }
     ]
   },

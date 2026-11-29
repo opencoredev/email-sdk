@@ -1,4 +1,4 @@
-import { describe, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { z } from "zod";
 
@@ -27,9 +27,23 @@ async function runCli(args: readonly string[], env: Record<string, string>) {
     stdout: "pipe",
   });
 
-  const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+  const [stdout, stderr] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
 
-  return { stdout, exitCode };
+  // A killed, timed-out, or silent CLI is an infrastructure failure, never the
+  // doctor contract, so it throws a plain Error instead of failing an expect().
+  if (proc.exitCode === null || proc.signalCode !== null) {
+    throw new Error("email-sdk " + args.join(" ") + " did not exit normally (" + String(proc.signalCode) + ")");
+  }
+
+  if (stdout.trim() === "") {
+    throw new Error("email-sdk " + args.join(" ") + " printed nothing: " + stderr.slice(0, 500));
+  }
+
+  return { stdout, exitCode: proc.exitCode };
 }
 
 const adapters = adapterListSchema.parse(
@@ -86,12 +100,12 @@ describe("fix 2640992 (#31): doctor accepts provider credentials from flags", ()
 
           const result = doctorResultSchema.parse(JSON.parse(stdout));
 
-          return (
-            exitCode === 0 &&
-            result.ok &&
-            result.adapter === adapter.name &&
-            result.checks.configuration.status === "passed"
-          );
+          expect({
+            exitCode,
+            ok: result.ok,
+            adapter: result.adapter,
+            configuration: result.checks.configuration.status,
+          }).toEqual({ exitCode: 0, ok: true, adapter: adapter.name, configuration: "passed" });
         },
       ),
       // Every reverted case fails, so stop at the first counterexample instead of

@@ -5,7 +5,6 @@ import { EmailValidationError } from "../errors.js";
 import { memoryAdapter } from "../testing.js";
 import type { EmailNativeObject, EmailNativeValue } from "../types.js";
 import { message } from "../../test-support/core-fixtures.js";
-import { rejectionOf } from "../../test-support/assertions.js";
 
 const MAX_NATIVE_NODES = 1_000_000;
 
@@ -112,9 +111,8 @@ describe("fix 6b56f95 (#366): native option snapshots are bounded and reject cyc
         const slots = Math.floor(MAX_NATIVE_TEXT_LENGTH / length) + extra;
         const { sending, sent } = sendNative(nestedUnder(path, Array.from({ length: slots }, () => chunk)));
 
-        const error = await rejectionOf(sending, EmailValidationError);
-
-        expect(error.message).toBe("Native options are too large.");
+        await expect(sending).rejects.toBeInstanceOf(EmailValidationError);
+        await expect(sending).rejects.toThrow("Native options are too large.");
         expect(sent).toHaveLength(0);
       }),
       { numRuns: 20 },
@@ -126,9 +124,8 @@ describe("fix 6b56f95 (#366): native option snapshots are bounded and reject cyc
       fc.asyncProperty(sharedNodes, async ({ kind, width, extra, path }) => {
         const { sending, sent } = sendNative(nestedUnder(path, expandedGraph(kind, width, extra)));
 
-        const error = await rejectionOf(sending, EmailValidationError);
-
-        expect(error.message).toBe("Native options are too large.");
+        await expect(sending).rejects.toBeInstanceOf(EmailValidationError);
+        await expect(sending).rejects.toThrow("Native options are too large.");
         expect(sent).toHaveLength(0);
       }),
       { numRuns: 8 },
@@ -140,9 +137,8 @@ describe("fix 6b56f95 (#366): native option snapshots are bounded and reject cyc
       fc.asyncProperty(cycle, async ({ children, target }) => {
         const { sending, sent } = sendNative(cyclicEntry(children, target));
 
-        const error = await rejectionOf(sending, EmailValidationError);
-
-        expect(error.message).toBe("Native options must not contain cycles.");
+        await expect(sending).rejects.toBeInstanceOf(EmailValidationError);
+        await expect(sending).rejects.toThrow("Native options must not contain cycles.");
         expect(sent).toHaveLength(0);
       }),
       { numRuns: 200 },

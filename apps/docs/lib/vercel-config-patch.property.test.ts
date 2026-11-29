@@ -1,4 +1,4 @@
-import { describe, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -124,9 +124,12 @@ describe("fix 98b12ed (#321): security headers and the agent rewrite ship in the
       fc.property(generatedConfig, requestPath, (routes, path) => {
         const outcome = resolveRequest(patchedRoutes(routes), path, new URLSearchParams());
 
-        return Object.entries(securityHeaders).every(
-          ([name, value]) => outcome.headers.get(name.toLowerCase()) === value,
-        );
+        const served = Object.keys(securityHeaders).map((name) => [
+          name,
+          outcome.headers.get(name.toLowerCase()),
+        ]);
+
+        expect(Object.fromEntries(served)).toEqual(securityHeaders);
       }),
       { numRuns: 200 },
     );
@@ -137,7 +140,7 @@ describe("fix 98b12ed (#321): security headers and the agent rewrite ship in the
       fc.property(generatedConfig, unrelatedQuery, (routes, extra) => {
         const query = new URLSearchParams([...extra, ["mode", "agent"]]);
 
-        return resolveRequest(patchedRoutes(routes), "/", query).dest === "/agents.md";
+        expect(resolveRequest(patchedRoutes(routes), "/", query).dest).toBe("/agents.md");
       }),
       { numRuns: 200 },
     );
@@ -192,13 +195,14 @@ describe("fix e6ae7d2 (#49): a nested index.md resolves to its archived page", (
             new URLSearchParams(),
           );
 
-          const targetPrefix = "/" + page.version.id + "/docs/";
+          const target = "/" + page.version.id + "/docs/" + page.slug + ".md";
 
-          if (outcome.status !== 308 || !outcome.location?.startsWith(targetPrefix)) return false;
+          expect({ status: outcome.status, location: outcome.location }).toEqual({
+            status: 308,
+            location: target,
+          });
 
-          const targetSlug = outcome.location.slice(targetPrefix.length).replace(/\.md$/, "");
-
-          return targetSlug === page.slug && archivedPageExists(page.version, targetSlug);
+          expect(archivedPageExists(page.version, page.slug)).toBe(true);
         },
       ),
       { numRuns: 200 },
@@ -214,7 +218,10 @@ describe("fix e6ae7d2 (#49): a nested index.md resolves to its archived page", (
           new URLSearchParams(),
         );
 
-        return outcome.status === 308 && outcome.location === "/" + version.id + "/docs/" + slug + ".md";
+        expect({ status: outcome.status, location: outcome.location }).toEqual({
+          status: 308,
+          location: "/" + version.id + "/docs/" + slug + ".md",
+        });
       }),
       { numRuns: 200 },
     );
@@ -229,7 +236,10 @@ describe("fix e6ae7d2 (#49): a nested index.md resolves to its archived page", (
           new URLSearchParams(),
         );
 
-        return outcome.status === 308 && outcome.location === "/" + version.id + "/docs/" + slug + ".md";
+        expect({ status: outcome.status, location: outcome.location }).toEqual({
+          status: 308,
+          location: "/" + version.id + "/docs/" + slug + ".md",
+        });
       }),
       { numRuns: 200 },
     );

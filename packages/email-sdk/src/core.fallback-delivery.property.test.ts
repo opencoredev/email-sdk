@@ -11,7 +11,6 @@ import { sendgrid } from "./sendgrid.js";
 import { memoryAdapter } from "./testing.js";
 import type { EmailAdapter } from "./types.js";
 import { message } from "../test-support/core-fixtures.js";
-import { rejectionOf } from "../test-support/assertions.js";
 import { stubFetch } from "../test-support/fetch.js";
 
 // Hand-written adapters plus SendGrid, which builds its HTTP error in the shared jsonProvider.
@@ -75,9 +74,7 @@ describe("fix e0ee155 (#322): definite HTTP 4xx rejections fall back to the next
         const response = respondingWith(status, body);
         const { client, backup } = clientFor(create, response.fetch);
 
-        const result = await client.send(message);
-
-        expect(result.adapter).toBe("backup");
+        await expect(client.send(message)).resolves.toMatchObject({ adapter: "backup" });
         expect(response.calls()).toBe(1);
         expect(backup.raw.sent).toHaveLength(1);
       }),
@@ -91,9 +88,12 @@ describe("fix e0ee155 (#322): definite HTTP 4xx rejections fall back to the next
         const response = respondingWith(status, body);
         const { client, backup } = clientFor(create, response.fetch);
 
-        const error = await rejectionOf(client.send(message), EmailRouteError);
+        const sending = client.send(message);
 
-        expect(error.failures[0]).toMatchObject({ adapter: name, status, delivery: "unknown" });
+        await expect(sending).rejects.toBeInstanceOf(EmailRouteError);
+        await expect(sending).rejects.toMatchObject({
+          failures: [{ adapter: name, status, delivery: "unknown" }],
+        });
         expect(backup.raw.sent).toHaveLength(0);
       }),
       { numRuns: 100 },
