@@ -1,0 +1,102 @@
+import { describe, expect, test } from "bun:test";
+import fc from "fast-check";
+import { createEmailClient } from "./core.js";
+import { EmailRouteError } from "./errors.js";
+import type { JsonValue } from "./internal/decode.js";
+import { lettermint } from "./lettermint.js";
+import { mailgun } from "./mailgun.js";
+import { postmark } from "./postmark.js";
+import { resend } from "./resend.js";
+import { sendgrid } from "./sendgrid.js";
+import { memoryAdapter } from "./testing.js";
+import type { EmailAdapter } from "./types.js";
+import { message } from "../test-support/core-fixtures.js";
+import { rejectionOf } from "../test-support/assertions.js";
+import { stubFetch } from "../test-support/fetch.js";
+
+// Hand-written adapters plus SendGrid, which builds its HTTP error in the shared jsonProvider.
+const PRIMARIES = {
+  resend: (fetch) => resend({ apiKey: "re_test", fetch }),
+  sendgrid: (fetch) => sendgrid({ apiKey: "SG.test", fetch }),
+  postmark: (fetch) => postmark({ serverToken: "pm_test", fetch }),
+  mailgun: (fetch) => mailgun({ apiKey: "mg_test", domain: "mg.example.test", fetch }),
+  lettermint: (fetch) => lettermint({ apiToken: "lm_test", fetch }),
+} satisfies Record<string, (fetch: typeof globalThis.fetch) => EmailAdapter>;
+
+const primary = fc.constantFrom(...Object.entries(PRIMARIES));
+
+const AMBIGUOUS_4XX = [408, 409, 429];
+
+const definiteRejection = fc
+  .integer({ min: 400, max: 499 })
+  .filter((status) => !AMBIGUOUS_4XX.includes(status));
+
+const ambiguousFailure = fc.oneof(
+  fc.constantFrom(...AMBIGUOUS_4XX),
+  fc.integer({ min: 500, max: 599 }),
+);
+
+const errorBody = fc.oneof(
+  fc.record({ message: fc.string({ maxLength: 40 }) }),
+  fc.record({ error: fc.record({ code: fc.string({ maxLength: 12 }) }) }),
+  fc.constant({}),
+);
+
+function respondingWith(status: number, body: JsonValue) {
+  let calls = 0;
+
+  const fetch = stubFetch(async () => {
+    calls += 1;
+
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  });
+
+  return { fetch, calls: () => calls };
+}
+
+function clientFor(create: (fetch: typeof globalThis.fetch) => EmailAdapter, fetch: typeof globalThis.fetch) {
+  const backup = memoryAdapter("backup");
+
+  const client = createEmailClient({
+    adapters: [create(fetch), backup],
+    fallback: { adapters: ["backup"] },
+  });
+
+  return { client, backup };
+}
+
+describe("fix e0ee155 (#322): definite HTTP 4xx rejections fall back to the next adapter", () => {
+  test("any 4xx other than 408, 409 and 429 moves to the fallback adapter", async () => {
+    await fc.assert(
+      fc.asyncProperty(primary, definiteRejection, errorBody, async ([, create], status, body) => {
+        const response = respondingWith(status, body);
+        const { client, backup } = clientFor(create, response.fetch);
+
+        const result = await client.send(message);
+
+        expect(result.adapter).toBe("backup");
+        expect(response.calls()).toBe(1);
+        expect(backup.raw.sent).toHaveLength(1);
+      }),
+      { numRuns: 150 },
+    );
+  });
+
+  test("408, 409, 429 and 5xx stay unknown and never reach the fallback adapter", async () => {
+    await fc.assert(
+      fc.asyncProperty(primary, ambiguousFailure, errorBody, async ([name, create], status, body) => {
+        const response = respondingWith(status, body);
+        const { client, backup } = clientFor(create, response.fetch);
+
+        const error = await rejectionOf(client.send(message), EmailRouteError);
+
+        expect(error.failures[0]).toMatchObject({ adapter: name, status, delivery: "unknown" });
+        expect(backup.raw.sent).toHaveLength(0);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

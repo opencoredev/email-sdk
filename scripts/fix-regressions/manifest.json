@@ -19,5 +19,12 @@
     "bug": "native option snapshots copied shared references without a node or text budget and reported cycles only as a nesting-depth error",
     "test": "packages/email-sdk/src/internal/snapshot.native.property.test.ts",
     "revert": "scripts/fix-regressions/6b56f95.patch"
+  },
+  {
+    "commit": "e0ee155",
+    "pr": 322,
+    "bug": "HTTP adapters reported every 4xx rejection as delivery unknown, so fallback stopped after a definite 401 or 422 instead of trying the next adapter",
+    "test": "packages/email-sdk/src/core.fallback-delivery.property.test.ts",
+    "revert": "scripts/fix-regressions/e0ee155.patch"
   }
 ]
