@@ -248,6 +248,11 @@ point Homebrew at the new release.
   dependency; keep that entry, or `turbo test` runs the convex-email tests
   against an unbuilt email-sdk and CI fails with "Cannot find module".
   Verify edges with `bunx turbo run test --dry=json`.
+- `turbo test` splits email-sdk's tests in two tasks: `test:src` runs
+  `src/` with no build dependency, alongside `email-sdk#build`, and `test`
+  runs `examples/`, which import the built package, after the build. Put
+  new email-sdk test files under one of those folders, or turbo runs
+  neither. Plain `bun test` inside the package still runs every file.
 - Release publishing lives in `.github/workflows/release.yml`.
 - npm publishing uses GitHub-hosted Actions for Trusted Publishing/OIDC.
 - After a publish, `release.yml` posts a non-blocking PostHog release
