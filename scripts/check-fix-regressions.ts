@@ -213,7 +213,7 @@ function problems(entry: Entry, knownFixes: Set<string>): string[] {
 
   const files = patchedFiles(join(root, entry.revert));
 
-  if (/^ (rename|copy|mode change) /m.test(git(root, "apply", "--summary", join(root, entry.revert))))
+  if (/^\s*(rename|copy|mode change) /m.test(git(root, "apply", "--summary", join(root, entry.revert))))
     found.push(`${entry.revert} renames, copies or changes the mode of a file`);
 
   if (files.length === 0) found.push(`${entry.revert} changes nothing`);
