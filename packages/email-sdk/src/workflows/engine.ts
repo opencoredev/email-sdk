@@ -63,8 +63,8 @@ const defaultResumeDueConcurrency = 10;
 // N attempts. Past this bound the store is either overloaded or broken, and the caller gets an error.
 const commitAttempts = 25;
 
-// EmailErrorCode values. Errors are recognized by shape, because a CommonJS build bundles each
-// package entry separately and the root entry's error classes then differ from this entry's.
+// EmailErrorCode values. Errors are recognized by shape, because an app that loads both the ESM
+// and the CommonJS build holds two copies of the error classes, which fail each other's instanceof.
 const emailErrorCodes = new Set([
   "validation_error",
   "adapter_not_found",

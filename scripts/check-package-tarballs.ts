@@ -332,7 +332,7 @@ for (const subpath of Object.keys(manifest.exports ?? {})) {
   require(subpath === "." ? manifest.name : manifest.name + subpath.slice(1));
 }
 
-// Each CommonJS entry point is its own bundle. Telemetry tells built-in
+// Each CommonJS entry point is required on its own. Telemetry tells built-in
 // adapters from caller adapters by a registered symbol on their capabilities,
 // so adapters required from a subpath must carry it too.
 const builtInMark = Symbol.for("@opencoredev/email-sdk/built-in-adapter");
