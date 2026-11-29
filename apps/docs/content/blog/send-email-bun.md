@@ -147,7 +147,7 @@ const result = await email.send({
 console.log(result.adapter, result.id);
 ```
 
-Run it with `bun send-sdk.ts`. It prints `resend` and the Resend email id. When the stubbed Resend API answered 401, the same script printed `smtp` and the message arrived in Mailpit instead (that local run used the Mailpit flags above and set `requireTLS: false` on the SMTP adapter, because Mailpit has no TLS). Fallback runs by default only when the SDK can prove Resend did not accept the message, such as a 401 or 422 with no earlier timeout or 5xx on the same send. After a timeout or a 5xx the client stops and throws, because the first provider may already have sent the email; [retries and provider fallback](/docs/concepts/fallbacks-and-retries) shows how to opt in and what that risks. On port 587 with `auth` set, the SMTP adapter upgrades the connection with STARTTLS before it sends the password and throws if the server can't; port 465 uses TLS from the first byte.
+Replace the sender with an address on your verified domain and the recipient with an inbox you can read, here and in the route below, then run it with `bun send-sdk.ts`. It prints `resend` and the Resend email id. When the stubbed Resend API answered 401, the same script printed `smtp` and the message arrived in Mailpit instead (that local run used the Mailpit flags above and set `requireTLS: false` on the SMTP adapter, because Mailpit has no TLS). Fallback runs by default only when the SDK can prove Resend did not accept the message, such as a 401 or 422 with no earlier timeout or 5xx on the same send. After a timeout or a 5xx the client stops and throws, because the first provider may already have sent the email; [retries and provider fallback](/docs/concepts/fallbacks-and-retries) shows how to opt in and what that risks. On port 587 with `auth` set, the SMTP adapter upgrades the connection with STARTTLS before it sends the password and throws if the server can't; port 465 uses TLS from the first byte.
 
 ## How do I send an email from a Bun.serve route?
 
@@ -201,7 +201,7 @@ Bun.serve({
           return new Response("Invalid JSON", { status: 400 });
         }
         const to = typeof body === "object" && body !== null && "to" in body ? body.to : undefined;
-        if (typeof to !== "string" || !/^[^@\s,;<>"]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(to)) {
+        if (typeof to !== "string" || !/^[^@\s,;<>"]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(to)) {
           return new Response("Invalid recipient", { status: 400 });
         }
         try {
