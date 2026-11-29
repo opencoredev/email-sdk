@@ -26,5 +26,12 @@
     "bug": "HTTP adapters reported every 4xx rejection as delivery unknown, so fallback stopped after a definite 401 or 422 instead of trying the next adapter",
     "test": "packages/email-sdk/src/core.fallback-delivery.property.test.ts",
     "revert": "scripts/fix-regressions/e0ee155.patch"
+  },
+  {
+    "commit": "4381362",
+    "pr": 227,
+    "bug": "SMTP send failures were always retryable with unknown delivery; 5xx replies must be permanent and reply-coded failures not_sent",
+    "test": "packages/email-sdk/src/smtp.property.test.ts",
+    "revert": "scripts/fix-regressions/4381362.patch"
   }
 ]
