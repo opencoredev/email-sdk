@@ -50,7 +50,7 @@
   {
     "commit": "c77fd08",
     "pr": 364,
-    "bug": "CLI SMTP sends passed requireTLS: false, so AUTH went over plaintext without --allow-insecure-auth, and malformed TLS flags were silently accepted",
+    "bug": "CLI SMTP sends passed requireTLS: false, so AUTH went over plaintext by default without --allow-insecure-auth",
     "test": "packages/email-sdk/src/cli.property.test.ts",
     "revert": "scripts/fix-regressions/c77fd08.patch",
     "property": "AUTH goes over plaintext only when insecure auth is explicitly allowed and TLS is not demanded"

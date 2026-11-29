@@ -218,16 +218,24 @@ describe("fix a7044db: a binding send that resolves without a result still succe
 
     await fc.assert(
       fc.asyncProperty(messageArbitrary, resultArbitrary, async (generated, result) => {
-        const { binding } = recordingBinding(result);
+        const { binding, payloads } = recordingBinding(result);
 
-        // A rejected send becomes the compared value, so the contract fails through expect().
+        // Only the historical failure becomes the compared value: the binding took the message and
+        // resolved, then the adapter rejected while reading its empty result. Any other error escapes.
         const outcome = await cloudflare({ binding })
           .send(messageInput(generated), context)
           .then(
             (response) => response,
-            (failure: Error) => failure,
+            (failure: Error) => {
+              if (payloads.length !== 1 || !(failure instanceof EmailAdapterError)) throw failure;
+
+              if (!(failure.cause instanceof TypeError)) throw failure;
+
+              return failure;
+            },
           );
 
+        expect(payloads.map((payload) => payload.subject)).toEqual([generated.subject]);
         expect(outcome).toEqual({
           adapter: "cloudflare",
           id: result?.messageId,

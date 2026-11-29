@@ -42,10 +42,10 @@ const errorBody = fc.oneof(
 );
 
 function respondingWith(status: number, body: JsonValue) {
-  let calls = 0;
+  const returned: number[] = [];
 
   const fetch = stubFetch(async () => {
-    calls += 1;
+    returned.push(status);
 
     return new Response(JSON.stringify(body), {
       status,
@@ -53,7 +53,7 @@ function respondingWith(status: number, body: JsonValue) {
     });
   });
 
-  return { fetch, calls: () => calls };
+  return { fetch, returned: () => returned };
 }
 
 function clientFor(create: (fetch: typeof globalThis.fetch) => EmailAdapter, fetch: typeof globalThis.fetch) {
@@ -70,13 +70,29 @@ function clientFor(create: (fetch: typeof globalThis.fetch) => EmailAdapter, fet
 describe("fix e0ee155 (#322): definite HTTP 4xx rejections fall back to the next adapter", () => {
   test("any 4xx other than 408, 409 and 429 moves to the fallback adapter", async () => {
     await fc.assert(
-      fc.asyncProperty(primary, definiteRejection, errorBody, async ([, create], status, body) => {
+      fc.asyncProperty(primary, definiteRejection, errorBody, async ([name, create], status, body) => {
         const response = respondingWith(status, body);
         const { client, backup } = clientFor(create, response.fetch);
 
-        await expect(client.send(message)).resolves.toMatchObject({ adapter: "backup" });
-        expect(response.calls()).toBe(1);
+        let adapter: string | undefined;
+
+        try {
+          adapter = (await client.send(message)).adapter;
+        } catch (error) {
+          // Only the historical outcome, a route that stopped at the primary's own rejection, is
+          // the contract failure; anything else is a fixture or harness problem and escapes as is.
+          const stoppedAtPrimary =
+            error instanceof EmailRouteError &&
+            error.failures.length === 1 &&
+            error.failures[0]?.adapter === name &&
+            error.failures[0]?.status === status;
+
+          if (!stoppedAtPrimary) throw error;
+        }
+
+        expect(response.returned()).toEqual([status]);
         expect(backup.raw.sent).toHaveLength(1);
+        expect(adapter).toBe("backup");
       }),
       { numRuns: 150 },
     );

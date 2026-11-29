@@ -43,15 +43,16 @@ function flagSpelling(setting: TlsSetting, values: string[]) {
     .map(([value, inline]) => (inline ? [`--${setting}=${value}`] : [`--${setting}`, value]));
 }
 
+function spelled(intent: Intent, args: fc.Arbitrary<string[]>, env: fc.Arbitrary<string | undefined>) {
+  return fc.tuple(args, env).map(([rendered, value]): Spelling => ({ intent, args: rendered, env: value }));
+}
+
 /**
- * Renders a CLI spelling for each intended setting, following the documented rules:
+ * Renders a valid CLI spelling for each intended setting, following the documented rules:
  * a flag wins over the env var and must be bare, true/1, or false/0; without a flag,
  * only the env value "true" turns the setting on.
  */
-function spellings(setting: TlsSetting) {
-  const spelled = (intent: Intent, args: fc.Arbitrary<string[]>, env: fc.Arbitrary<string | undefined>) =>
-    fc.tuple(args, env).map(([rendered, value]): Spelling => ({ intent, args: rendered, env: value }));
-
+function validSpellings(setting: TlsSetting) {
   return fc.oneof(
     { withCrossShrink: true },
     { weight: 2, arbitrary: spelled("default", fc.constant([]), fc.constant(undefined)) },
@@ -70,18 +71,38 @@ function spellings(setting: TlsSetting) {
         spelled("off", fc.constant([]), fc.constantFrom("false", "0", "1", "yes", "", "TRUE")),
       ),
     },
-    {
-      weight: 1,
-      arbitrary: spelled("malformed", flagSpelling(setting, ["", "yes", "TRUE", "on"]), anyEnv),
-    },
   );
 }
 
-const tlsSpellings = fc.record({
-  secure: spellings("secure"),
-  "require-tls": spellings("require-tls"),
-  "allow-insecure-auth": spellings("allow-insecure-auth"),
+const validTlsSpellings = fc.record({
+  secure: validSpellings("secure"),
+  "require-tls": validSpellings("require-tls"),
+  "allow-insecure-auth": validSpellings("allow-insecure-auth"),
 });
+
+/** Valid spellings for every setting, then one setting's flag replaced by a value that is not true/1/false/0. */
+const malformedTlsSpellings = fc
+  .tuple(
+    validTlsSpellings,
+    fc.constantFrom(...settings),
+    fc.constantFrom("", "yes", "TRUE", "on"),
+    fc.boolean(),
+    anyEnv,
+  )
+  .map(([valid, setting, value, inline, env]): TlsSpellings => ({
+    ...valid,
+    [setting]: {
+      intent: "malformed",
+      args: inline ? [`--${setting}=${value}`] : [`--${setting}`, value],
+      env,
+    },
+  }));
+
+const allDefaults: TlsSpellings = {
+  secure: { intent: "default", args: [], env: undefined },
+  "require-tls": { intent: "default", args: [], env: undefined },
+  "allow-insecure-auth": { intent: "default", args: [], env: undefined },
+};
 
 /**
  * A plaintext SMTP server that offers AUTH, refuses STARTTLS, and records every command verb.
@@ -232,19 +253,8 @@ describe("fix c77fd08 (#364): CLI requires TLS for SMTP auth unless explicitly a
     "AUTH goes over plaintext only when insecure auth is explicitly allowed and TLS is not demanded",
     async () => {
       await fc.assert(
-        fc.asyncProperty(tlsSpellings, async (spelled) => {
+        fc.asyncProperty(validTlsSpellings, async (spelled) => {
           const { stderr, exitCode, commands, connections } = await sendThroughCli(spelled);
-          const intents = settings.map((setting) => spelled[setting].intent);
-
-          if (intents.includes("malformed")) {
-            expect({ exitCode, connections, rejected: stderr.includes("must be true or false") }).toEqual({
-              exitCode: 1,
-              connections: 0,
-              rejected: true,
-            });
-
-            return;
-          }
 
           if (connections === 0) throw new Error(`CLI never reached the SMTP fixture: ${stderr}`);
 
@@ -259,7 +269,26 @@ describe("fix c77fd08 (#364): CLI requires TLS for SMTP auth unless explicitly a
           });
           expect(stderr).not.toContain("smtp-secret");
         }),
-        { numRuns: 10 },
+        { numRuns: 8, examples: [[allDefaults]] },
+      );
+    },
+    90_000,
+  );
+
+  test(
+    "a malformed SMTP TLS flag value is rejected before the CLI connects",
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(malformedTlsSpellings, async (spelled) => {
+          const { stderr, exitCode, connections } = await sendThroughCli(spelled);
+
+          expect({ exitCode, connections, rejected: stderr.includes("must be true or false") }).toEqual({
+            exitCode: 1,
+            connections: 0,
+            rejected: true,
+          });
+        }),
+        { numRuns: 4 },
       );
     },
     90_000,
