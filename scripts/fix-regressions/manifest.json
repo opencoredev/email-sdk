@@ -125,5 +125,19 @@
     "bug": "exposeApi() send and sendBatch accepted caller-supplied adapter config, letting a caller pick the credential env var and base URL",
     "test": "packages/convex-email/src/client/index.property.test.ts",
     "revert": "scripts/fix-regressions/a8975b5-public-adapters.patch"
+  },
+  {
+    "commit": "308074d",
+    "pr": 190,
+    "bug": "a stale worker whose processing lease was recovered could still record attempts and mark the email sent or failed",
+    "test": "packages/convex-email/src/component.property.test.ts",
+    "revert": "scripts/fix-regressions/308074d.patch"
+  },
+  {
+    "commit": "a8975b5",
+    "pr": 341,
+    "bug": "a sender env() mapping that threw ran before markProcessing, leaving the email queued with no attempt or error",
+    "test": "packages/convex-email/src/component.property.test.ts",
+    "revert": "scripts/fix-regressions/a8975b5-env-lease.patch"
   }
 ]

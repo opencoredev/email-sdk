@@ -1,0 +1,35 @@
+diff --git a/packages/convex-email/src/component/lib.ts b/packages/convex-email/src/component/lib.ts
+index 33895e6..947dab1 100644
+--- a/packages/convex-email/src/component/lib.ts
++++ b/packages/convex-email/src/component/lib.ts
+@@ -306,7 +306,7 @@ export const recordProviderAttempt = mutation({
+   handler: async (ctx, args) => {
+     const email = await ctx.db.get(args.emailId);
+ 
+-    if (!email || email.status !== "processing" || email.processingLease !== args.processingLease) {
++    if (!email) {
+       return false;
+     }
+ 
+@@ -340,12 +340,6 @@ export const markSent = mutation({
+   args: markSentArgs,
+   returns: v.boolean(),
+   handler: async (ctx, args) => {
+-    const email = await ctx.db.get(args.emailId);
+-
+-    if (!email || email.status !== "processing" || email.processingLease !== args.processingLease) {
+-      return false;
+-    }
+-
+     const response = args.response;
+     const now = Date.now();
+ 
+@@ -380,7 +374,7 @@ export const markFailedOrRetry = mutation({
+   handler: async (ctx, args) => {
+     const email = await ctx.db.get(args.emailId);
+ 
+-    if (!email || email.status !== "processing" || email.processingLease !== args.processingLease) {
++    if (!email) {
+       return false;
+     }
+ 
