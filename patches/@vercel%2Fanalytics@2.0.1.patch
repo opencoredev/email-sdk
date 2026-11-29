@@ -1,0 +1,18 @@
+diff --git a/dist/astro/index.astro b/dist/astro/index.astro
+index 8c696674c106b2ab1f34f53caf4627d25f28bd39..daa695bdb0bc8feecbb00e9307445afc4b4fe1ea 100644
+--- a/dist/astro/index.astro
++++ b/dist/astro/index.astro
+@@ -43,6 +43,7 @@ const paramsStr = JSON.stringify(Astro.params);
+     }
+   }
+ 
++  if (!customElements.get('vercel-analytics')) {
+   customElements.define(
+     'vercel-analytics',
+     class VercelAnalytics extends HTMLElement {
+@@ -66,4 +67,5 @@ const paramsStr = JSON.stringify(Astro.params);
+       }
+     },
+   );
++  }
+ </script>
