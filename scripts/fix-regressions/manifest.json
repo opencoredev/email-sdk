@@ -40,5 +40,36 @@
     "bug": "zeptomail() crashed with a bare TypeError on non-string tokens and accepted an empty token instead of throwing EmailValidationError",
     "test": "packages/email-sdk/src/zeptomail.property.test.ts",
     "revert": "scripts/fix-regressions/57d9da0.patch"
+  },
+  {
+    "commit": "20d4db4",
+    "bug": "Cloudflare Worker binding payload used the REST address shape ({ address, name }), a plain-string replyTo, and extra reply_to/content_id fields instead of the binding's { email, name } contract",
+    "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "revert": "scripts/fix-regressions/20d4db4.patch"
+  },
+  {
+    "commit": "a7044db",
+    "bug": "Cloudflare binding send threw when the binding resolved without a result object",
+    "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "revert": "scripts/fix-regressions/a7044db.patch"
+  },
+  {
+    "commit": "f69e20d",
+    "bug": "Cloudflare binding sent contentId attachments as disposition attachment (and inline ones without a contentId), and marked transient binding errors (E_RATE_LIMIT_EXCEEDED, E_INTERNAL_SERVER_ERROR) non-retryable",
+    "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "revert": "scripts/fix-regressions/f69e20d.patch"
+  },
+  {
+    "commit": "fd13171",
+    "pr": 195,
+    "bug": "cloudflare({ binding }) ignored the Worker SendEmail binding and fell back to the REST transport",
+    "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "revert": "scripts/fix-regressions/fd13171.patch",
+    "ported": [
+      {
+        "file": "packages/email-sdk/src/cloudflare.ts",
+        "reason": "fd13171 is a merge whose combined diff is empty (its tree equals its second parent); its first-parent diff added the binding dispatch in cloudflare.ts"
+      }
+    ]
   }
 ]

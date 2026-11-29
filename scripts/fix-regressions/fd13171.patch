@@ -1,0 +1,15 @@
+diff --git a/packages/email-sdk/src/cloudflare.ts b/packages/email-sdk/src/cloudflare.ts
+index 0f6ad8d..d4eb766 100644
+--- a/packages/email-sdk/src/cloudflare.ts
++++ b/packages/email-sdk/src/cloudflare.ts
+@@ -97,10 +97,6 @@ const cloudflareRules: MessageRules = (message) => {
+ export function cloudflare(
+   options: CloudflareAdapterOptions,
+ ): EmailAdapter<"cloudflare", CloudflareAdapterRaw> {
+-  if ("binding" in options && options.binding) {
+-    return fromBinding(options.binding);
+-  }
+-
+   return fromHttp(options);
+ }
+ 
