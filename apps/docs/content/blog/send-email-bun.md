@@ -76,7 +76,7 @@ Port 587 with `secure: false` connects in plain text and upgrades with STARTTLS,
 
 Most email providers take a JSON `POST`, and Bun's `fetch` sends it with no package at all. This example uses the Resend API. Other providers change the URL and the field names, and some change more: Mailgun takes form data instead of JSON, and SendGrid answers a successful send with an empty body and puts the message id in the `X-Message-Id` header. The [SendGrid](/blog/sendgrid-api-nodejs-typescript) and [Mailgun](/blog/mailgun-api-nodejs-typescript) guides show those requests.
 
-Add the key to `.env` and replace the sample sender with an address on a domain you verified in Resend:
+Add the key to `.env`, replace the sample sender with an address on a domain you verified in Resend, and replace `to` with an inbox you can read:
 
 ```bash title=".env"
 RESEND_API_KEY=re_your_api_key
@@ -201,7 +201,7 @@ Bun.serve({
           return new Response("Invalid JSON", { status: 400 });
         }
         const to = typeof body === "object" && body !== null && "to" in body ? body.to : undefined;
-        if (typeof to !== "string" || !/^[^@\s,;<>"]+@[^@\s,;<>"]+$/.test(to)) {
+        if (typeof to !== "string" || !/^[^@\s,;<>"]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(to)) {
           return new Response("Invalid recipient", { status: 400 });
         }
         try {
