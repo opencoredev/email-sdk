@@ -12,5 +12,12 @@
     "bug": "null, undefined or primitive attachment entries and non-array attachments were not rejected with a validation error naming them (non-iterables crashed, strings were iterated or sent)",
     "test": "packages/email-sdk/src/attachments.property.test.ts",
     "revert": "scripts/fix-regressions/445d658.patch"
+  },
+  {
+    "commit": "6b56f95",
+    "pr": 366,
+    "bug": "native option snapshots copied shared references without a node or text budget and reported cycles only as a nesting-depth error",
+    "test": "packages/email-sdk/src/internal/snapshot.native.property.test.ts",
+    "revert": "scripts/fix-regressions/6b56f95.patch"
   }
 ]
