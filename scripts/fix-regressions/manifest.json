@@ -139,5 +139,31 @@
     "bug": "a sender env() mapping that threw ran before markProcessing, leaving the email queued with no attempt or error",
     "test": "packages/convex-email/src/component.property.test.ts",
     "revert": "scripts/fix-regressions/a8975b5-env-lease.patch"
+  },
+  {
+    "commit": "98b12ed",
+    "pr": 321,
+    "bug": "The Build Output config Vercel serves lacked the site's security headers and the /?mode=agent rewrite, because Vercel ignores vercel.json headers and rewrites for Build Output deploys",
+    "test": "apps/docs/lib/vercel-config-patch.property.test.ts",
+    "revert": "scripts/fix-regressions/98b12ed.patch",
+    "ported": [
+      {
+        "file": "apps/docs/lib/vercel-config-patch.ts",
+        "reason": "The fix merged vercelRoutes into Nitro's config.json via apps/fumadocs/vite.config.ts; after the Blume migration patchVercelRoutes in apps/docs/lib/vercel-config-patch.ts splices the same header routes and agent rewrite into .vercel/output/config.json"
+      }
+    ]
+  },
+  {
+    "commit": "e6ae7d2",
+    "pr": 49,
+    "bug": "A nested archived docs index.md URL (/docs/v/<release>/<slug>/index.md) did not resolve to its page; only the top-level index.md did",
+    "test": "apps/docs/lib/vercel-config-patch.property.test.ts",
+    "revert": "scripts/fix-regressions/e6ae7d2.patch",
+    "ported": [
+      {
+        "file": "apps/docs/lib/vercel-config-patch.ts",
+        "reason": "The fix made markdownPathToSlugs in apps/fumadocs/src/lib/source.ts drop a trailing index at any depth; on Blume, nested archived index.md paths reach their page only through archivedIndexMdRedirects in apps/docs/lib/vercel-config-patch.ts (top-level index.md is a blume.config.ts redirect)"
+      }
+    ]
   }
 ]
