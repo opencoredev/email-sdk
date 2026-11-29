@@ -3,3 +3,5 @@ linker = "isolated"
 
 [test]
 preload = ["./packages/email-sdk/test-preload.ts"]
+# Mirrors packages/email-sdk/bunfig.toml.
+concurrentTestGlob = "**/packages/email-sdk/src/cli.test.ts"

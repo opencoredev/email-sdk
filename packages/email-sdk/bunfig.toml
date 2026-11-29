@@ -3,3 +3,5 @@
 # live in the repo-root bunfig.toml.
 [test]
 preload = ["./test-preload.ts"]
+# Every CLI test spawns its own process and owns its servers, so they run concurrently.
+concurrentTestGlob = "**/src/cli.test.ts"
