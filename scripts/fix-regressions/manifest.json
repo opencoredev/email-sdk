@@ -71,5 +71,12 @@
         "reason": "fd13171 is a merge whose combined diff is empty (its tree equals its second parent); its first-parent diff added the binding dispatch in cloudflare.ts"
       }
     ]
+  },
+  {
+    "commit": "97ab553",
+    "pr": 187,
+    "bug": "A static idempotency-key adapter header overrode or was joined with the per-send idempotency key in the Resend and JetEmail requests",
+    "test": "packages/email-sdk/src/idempotency-key.property.test.ts",
+    "revert": "scripts/fix-regressions/97ab553.patch"
   }
 ]
