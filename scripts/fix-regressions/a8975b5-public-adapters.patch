@@ -1,0 +1,12 @@
+diff --git a/packages/convex-email/src/shared/validators.ts b/packages/convex-email/src/shared/validators.ts
+index 186cac0..542150e 100644
+--- a/packages/convex-email/src/shared/validators.ts
++++ b/packages/convex-email/src/shared/validators.ts
+@@ -133,6 +133,7 @@ export const vPublicSendEmailArgs = {
+   retries: v.optional(v.number()),
+   maxAttempts: v.optional(v.number()),
+   retryBaseMs: v.optional(v.number()),
++  adapters: v.optional(v.array(vAdapterConfig)),
+   sendMetadata: v.optional(vEmailMetadata),
+ };
+ 

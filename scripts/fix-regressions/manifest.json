@@ -85,5 +85,45 @@
     "bug": "Scaleway, Plunk, Mailtrap and Loops request bodies did not match their provider docs: string addresses and a header object for Scaleway and Plunk, and replyTo, headers, metadata and attachments rejected or dropped",
     "test": "packages/email-sdk/src/provider-request-bodies.property.test.ts",
     "revert": "scripts/fix-regressions/76fc0ef.patch"
+  },
+  {
+    "commit": "7c01879",
+    "pr": 239,
+    "bug": "registerRoutes() registered unverified webhook routes when no verifier was passed",
+    "test": "packages/convex-email/src/client/index.property.test.ts",
+    "revert": "scripts/fix-regressions/7c01879-webhooks.patch"
+  },
+  {
+    "commit": "7c01879",
+    "pr": 239,
+    "bug": "attachment fetches connected to hosts that resolve to private, loopback, or link-local addresses",
+    "test": "packages/convex-email/src/attachments.property.test.ts",
+    "revert": "scripts/fix-regressions/7c01879-public-ip.patch",
+    "ported": [
+      {
+        "file": "packages/convex-email/src/node/attachments.ts",
+        "reason": "7c01879 added this code as src/component/attachments.ts; a8975b5 (#341) moved it to src/node/attachments.ts"
+      }
+    ]
+  },
+  {
+    "commit": "bcf0306",
+    "pr": 191,
+    "bug": "remote attachment fetches followed redirects without revalidating the target, buffered unbounded bodies, and had no timeout",
+    "test": "packages/convex-email/src/attachments.property.test.ts",
+    "revert": "scripts/fix-regressions/bcf0306.patch",
+    "ported": [
+      {
+        "file": "packages/convex-email/src/node/attachments.ts",
+        "reason": "fetchAttachment was in src/component/providers.ts; 7c01879 (#239) moved it to src/component/attachments.ts and a8975b5 (#341) to src/node/attachments.ts"
+      }
+    ]
+  },
+  {
+    "commit": "a8975b5",
+    "pr": 341,
+    "bug": "exposeApi() send and sendBatch accepted caller-supplied adapter config, letting a caller pick the credential env var and base URL",
+    "test": "packages/convex-email/src/client/index.property.test.ts",
+    "revert": "scripts/fix-regressions/a8975b5-public-adapters.patch"
   }
 ]

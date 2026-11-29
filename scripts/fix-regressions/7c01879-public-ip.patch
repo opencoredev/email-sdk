@@ -1,0 +1,15 @@
+diff --git a/packages/convex-email/src/node/attachments.ts b/packages/convex-email/src/node/attachments.ts
+index d4048b8..6976c3a 100644
+--- a/packages/convex-email/src/node/attachments.ts
++++ b/packages/convex-email/src/node/attachments.ts
+@@ -156,10 +156,6 @@ async function publicAddressesFor(
+     throw new Error(`Attachment "${filename}" URL host could not be resolved.`);
+   }
+ 
+-  if (!addresses.every((entry) => isPublicAddress(entry.address))) {
+-    throw new Error(`Attachment "${filename}" URL host resolves to a non-public address.`);
+-  }
+-
+   return addresses;
+ }
+ 
