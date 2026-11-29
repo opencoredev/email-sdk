@@ -172,5 +172,12 @@
     "bug": "email-sdk doctor reported an adapter unconfigured when its credentials were passed as flags instead of environment variables",
     "test": "packages/email-sdk/src/cli-doctor.property.test.ts",
     "revert": "scripts/fix-regressions/2640992.patch"
+  },
+  {
+    "commit": "c77fd08",
+    "pr": 364,
+    "bug": "CLI SMTP sends passed requireTLS: false, so AUTH went over plaintext without --allow-insecure-auth, and malformed TLS flags were silently accepted",
+    "test": "packages/email-sdk/src/cli.property.test.ts",
+    "revert": "scripts/fix-regressions/c77fd08.patch"
   }
 ]
