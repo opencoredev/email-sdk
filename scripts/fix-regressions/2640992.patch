@@ -1,0 +1,13 @@
+diff --git a/packages/email-sdk/src/cli.ts b/packages/email-sdk/src/cli.ts
+index 4c76840..03d9d49 100644
+--- a/packages/email-sdk/src/cli.ts
++++ b/packages/email-sdk/src/cli.ts
+@@ -627,7 +627,7 @@ async function doctor(flags: CliFlags) {
+     providerDocs.find((item) => item.env.every((name) => process.env[name]?.trim()))?.name;
+ 
+   const provider = providerDocs.find((item) => item.name === providerName);
+-  const missing = provider?.env.filter((name) => !hasEnvOrFlag(flags, name)) ?? [];
++  const missing = provider?.env.filter((name) => !process.env[name]) ?? [];
+   const live = truthyFlag(flags, "live");
+   const from = flags.from === undefined ? undefined : (stringFlag(flags, "from") ?? "");
+   const credentialEnv = provider?.name === "graph" ? "MS_GRAPH_CLIENT_SECRET" : provider?.env[0];

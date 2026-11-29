@@ -1,0 +1,95 @@
+import { describe, test } from "bun:test";
+import fc from "fast-check";
+import { z } from "zod";
+
+const packageRoot = new URL("..", import.meta.url).pathname;
+
+const adapterListSchema = z.array(z.object({ name: z.string(), env: z.array(z.string()) }));
+
+const doctorResultSchema = z.object({
+  ok: z.boolean(),
+  adapter: z.string(),
+  checks: z.object({ configuration: z.object({ status: z.string() }) }),
+});
+
+async function runCli(args: readonly string[], env: Record<string, string>) {
+  const proc = Bun.spawn({
+    cmd: ["bun", "--no-env-file", "src/cli.ts", ...args],
+    cwd: packageRoot,
+    env: { ...env, EMAIL_SDK_TELEMETRY: "0" },
+    timeout: 30_000,
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+
+  const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+
+  return { stdout, exitCode };
+}
+
+const adapters = adapterListSchema.parse(
+  JSON.parse((await runCli(["adapters", "--json"], { PATH: process.env.PATH ?? "" })).stdout),
+);
+
+const providerEnvironmentNames = new Set(adapters.flatMap((adapter) => adapter.env));
+
+// Every provider variable removed, so a configured result can only come from flags.
+const environmentWithoutProviders = Object.fromEntries(
+  Object.entries(process.env).flatMap(([name, value]) =>
+    value === undefined || providerEnvironmentNames.has(name) ? [] : [[name, value]],
+  ),
+);
+
+// The credential flags "email-sdk help" documents for doctor.
+function documentedFlag(environmentName: string) {
+  if (environmentName.endsWith("_API_KEY")) return "api-key";
+
+  if (environmentName.endsWith("_API_TOKEN")) return "api-token";
+
+  return new Map([
+    ["CLOUDFLARE_ACCOUNT_ID", "account-id"],
+    ["ITERABLE_CAMPAIGN_ID", "campaign-id"],
+    ["SMTP_HOST", "host"],
+  ]).get(environmentName);
+}
+
+const flagConfigurableAdapters = adapters.flatMap((adapter) => {
+  const flags = adapter.env.map((name) => documentedFlag(name));
+
+  return flags.every((flag) => flag !== undefined) ? [{ name: adapter.name, flags }] : [];
+});
+
+const flagValue = fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9_.:@]{0,23}$/);
+
+describe("fix 2640992 (#31): doctor accepts provider credentials from flags", () => {
+  test("an adapter configured only through its flags passes the configuration check", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...flagConfigurableAdapters).chain((adapter) =>
+          fc.tuple(
+            fc.constant(adapter),
+            fc.array(flagValue, { minLength: adapter.flags.length, maxLength: adapter.flags.length }),
+          ),
+        ),
+        async ([adapter, values]) => {
+          const flagArgs = adapter.flags.flatMap((flag, index) => ["--" + flag, values[index] ?? ""]);
+
+          const { stdout, exitCode } = await runCli(
+            ["doctor", "--adapter", adapter.name, ...flagArgs, "--json"],
+            environmentWithoutProviders,
+          );
+
+          const result = doctorResultSchema.parse(JSON.parse(stdout));
+
+          return (
+            exitCode === 0 &&
+            result.ok &&
+            result.adapter === adapter.name &&
+            result.checks.configuration.status === "passed"
+          );
+        },
+      ),
+      { numRuns: 15 },
+    );
+  });
+});

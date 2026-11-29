@@ -165,5 +165,12 @@
         "reason": "The fix made markdownPathToSlugs in apps/fumadocs/src/lib/source.ts drop a trailing index at any depth; on Blume, nested archived index.md paths reach their page only through archivedIndexMdRedirects in apps/docs/lib/vercel-config-patch.ts (top-level index.md is a blume.config.ts redirect)"
       }
     ]
+  },
+  {
+    "commit": "2640992",
+    "pr": 31,
+    "bug": "email-sdk doctor reported an adapter unconfigured when its credentials were passed as flags instead of environment variables",
+    "test": "packages/email-sdk/src/cli-doctor.property.test.ts",
+    "revert": "scripts/fix-regressions/2640992.patch"
   }
 ]
