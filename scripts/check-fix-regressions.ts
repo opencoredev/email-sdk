@@ -36,10 +36,16 @@ function run(cmd: string[], cwd: string): Run {
     timeout: 180_000,
   });
 
+  if (result.exitedDueToTimeout || result.exitCode === null)
+    throw new Error(`${cmd.join(" ")} timed out or was killed in ${cwd}`);
+
+  if (result.exitedDueToTimeout || result.exitCode === null)
+    throw new Error(`${cmd.join(" ")} timed out or was killed in ${cwd}`);
+
   const decoder = new TextDecoder();
 
   return {
-    exitCode: result.exitCode ?? 1,
+    exitCode: result.exitCode,
     output: decoder.decode(result.stdout) + decoder.decode(result.stderr),
   };
 }
