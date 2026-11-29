@@ -1,4 +1,14 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { z } from "zod";
@@ -25,16 +35,57 @@ const entrySchema = z.object({
 
 const manifestSchema = z.array(entrySchema);
 
+const reportSchema = z.object({
+  failed: z.boolean(),
+  interrupted: z.boolean(),
+  error: z.object({ name: z.string(), message: z.string() }).nullable(),
+});
+
 type Entry = z.infer<typeof entrySchema>;
+
+type Report = z.infer<typeof reportSchema>;
 
 type Run = { exitCode: number; output: string };
 
-function run(cmd: string[], cwd: string, extraEnv: Record<string, string> = {}): Run {
+type PropertyRun = Run & { reports: Report[] };
+
+// The preload records every fast-check run through a global reporter, so the
+// scorer reads what failed instead of trusting the console text.
+const preloadSource = (fastCheck: string) => `import { appendFileSync } from "node:fs";
+import fc from ${JSON.stringify(fastCheck)};
+
+fc.configureGlobal({
+  seed: Number(process.env.FIX_REGRESSIONS_SEED),
+  reporter(details) {
+    const error = details.errorInstance;
+    const record = {
+      failed: details.failed,
+      interrupted: details.interrupted,
+      error: error ? { name: String(error.name), message: String(error.message) } : null,
+    };
+    appendFileSync(String(process.env.FIX_REGRESSIONS_REPORT), JSON.stringify(record) + "\\n");
+    if (details.failed) throw new Error(fc.defaultReportMessage(details));
+  },
+});
+`;
+
+const seed = crypto.getRandomValues(new Int32Array(1))[0] ?? 1;
+
+function cleanEnv(extraEnv: Record<string, string>) {
+  const env: Record<string, string | undefined> = {};
+
+  for (const [key, value] of Object.entries(process.env)) if (!key.startsWith("GIT_")) env[key] = value;
+
+  return { ...env, ...extraEnv, EMAIL_SDK_TELEMETRY: "0", FORCE_COLOR: "0", NO_COLOR: "1" };
+}
+
+function run(cmd: string[], cwd: string, extraEnv: Record<string, string> = {}, stdin?: Uint8Array): Run {
   const result = Bun.spawnSync(cmd, {
     cwd,
+    stdin: stdin ?? "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, ...extraEnv, EMAIL_SDK_TELEMETRY: "0", FORCE_COLOR: "0", NO_COLOR: "1" },
+    env: cleanEnv(extraEnv),
     timeout: 180_000,
   });
 
@@ -75,17 +126,55 @@ function escapeRegExp(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function runProperty(tree: string, entry: Entry): Run {
+function runProperty(scratch: string, tree: string, entry: Entry): PropertyRun {
   const cwd = packageDir(tree, entry.test);
+  const preload = join(scratch, `preload-${relative(tree, cwd).replaceAll("/", "-") || "root"}.ts`);
+  const report = join(scratch, "report.jsonl");
 
-  return run(
-    ["bun", "test", `./${relative(cwd, join(tree, entry.test))}`, "-t", escapeRegExp(entry.property)],
+  if (!existsSync(preload)) writeFileSync(preload, preloadSource(Bun.resolveSync("fast-check", cwd)));
+
+  writeFileSync(report, "");
+
+  const result = run(
+    [
+      "bun",
+      "test",
+      "--preload",
+      preload,
+      `./${relative(cwd, join(tree, entry.test))}`,
+      "-t",
+      escapeRegExp(entry.property),
+    ],
     cwd,
+    { FIX_REGRESSIONS_SEED: String(seed), FIX_REGRESSIONS_REPORT: report },
   );
+
+  const reports = readFileSync(report, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => reportSchema.parse(JSON.parse(line)));
+
+  return { ...result, reports };
 }
 
-function reportedAs(output: string, status: "pass" | "fail", property: string): boolean {
-  return output.split("\n").some((line) => line.startsWith(`(${status}) `) && line.includes(property));
+function statusLines(output: string): string[] {
+  return output.split("\n").filter((line) => line.startsWith("(pass) ") || line.startsWith("(fail) "));
+}
+
+function ranOnly(output: string, status: "pass" | "fail", property: string): boolean {
+  const lines = statusLines(output);
+
+  return lines.length === 1 && (lines[0] ?? "").startsWith(`(${status}) `) && (lines[0] ?? "").includes(property);
+}
+
+function contractFailure(report: Report): boolean {
+  const message = report.error?.message ?? "";
+
+  return (
+    report.failed &&
+    !report.interrupted &&
+    (message === "Property failed by returning false" || message.startsWith("expect("))
+  );
 }
 
 function patchedFiles(revert: string): string[] {
@@ -96,7 +185,9 @@ function patchedFiles(revert: string): string[] {
 }
 
 function commitFiles(commit: string): Set<string> {
-  return new Set(git(root, "show", "--format=", "--name-only", "--first-parent", commit).split("\n").filter(Boolean));
+  return new Set(
+    git(root, "show", "--format=", "--name-only", "--first-parent", commit).split("\n").filter(Boolean),
+  );
 }
 
 function problems(entry: Entry, knownFixes: Set<string>): string[] {
@@ -130,55 +221,79 @@ function problems(entry: Entry, knownFixes: Set<string>): string[] {
   return found;
 }
 
-function checkEntry(tree: string, entry: Entry, knownFixes: Set<string>): string {
+function treeDiff(tree: string): string {
+  const diff = run(["git", "diff", "HEAD", "--binary"], tree);
+
+  if (diff.exitCode !== 0) throw new Error(`git diff failed in ${tree}: ${diff.output}`);
+
+  return diff.output;
+}
+
+function checkEntry(scratch: string, tree: string, entry: Entry, knownFixes: Set<string>): string {
   const found = problems(entry, knownFixes);
 
   if (found.length > 0) return `invalid: ${found.join("; ")}`;
 
-  const clean = runProperty(tree, entry);
+  const clean = runProperty(scratch, tree, entry);
 
-  if (clean.exitCode !== 0 || !reportedAs(clean.output, "pass", entry.property))
-    return `property "${entry.property}" does not pass on the fixed code:\n${clean.output.slice(-2000)}`;
+  if (
+    clean.exitCode !== 0 ||
+    !ranOnly(clean.output, "pass", entry.property) ||
+    clean.reports.length === 0 ||
+    clean.reports.some((report) => report.failed || report.interrupted)
+  )
+    return `property "${entry.property}" does not pass alone on the fixed code:\n${clean.output.slice(-2000)}`;
 
   const revert = join(root, entry.revert);
 
   if (run(["git", "apply", "--check", revert], tree).exitCode !== 0) return "revert patch does not apply";
 
+  const snapshot = treeDiff(tree);
+
   git(tree, "apply", revert);
 
-  const reverted = runProperty(tree, entry);
+  const reverted = runProperty(scratch, tree, entry);
 
-  git(tree, "checkout", "--", ".");
+  git(tree, "apply", "-R", revert);
+
+  if (treeDiff(tree) !== snapshot) throw new Error(`scratch checkout ${tree} did not return to the snapshot`);
 
   if (reverted.exitCode === 0) return "property still passes with the fix reverted";
 
   if (reverted.output.includes("Unhandled error"))
     return `the reverted run hit an unhandled error outside the property:\n${reverted.output.slice(-2000)}`;
 
-  if (!reportedAs(reverted.output, "fail", entry.property) || !reverted.output.includes("Counterexample"))
-    return `property "${entry.property}" did not fail through a fast-check counterexample:\n${reverted.output.slice(-2000)}`;
+  if (!ranOnly(reverted.output, "fail", entry.property))
+    return `property "${entry.property}" is not the one test that failed:\n${reverted.output.slice(-2000)}`;
+
+  const failure = reverted.reports.find((report) => report.failed);
+
+  if (failure === undefined || !contractFailure(failure))
+    return `property "${entry.property}" failed without a contract counterexample (${failure?.error?.name ?? "no fast-check failure"}: ${(failure?.error?.message ?? "").slice(0, 300)})`;
 
   return "covered";
 }
 
 function snapshotTree(scratch: string): string {
-  const index = join(scratch, "index");
-  const env = { GIT_INDEX_FILE: index };
-
-  for (const args of [["read-tree", "HEAD"], ["add", "-A"]]) {
-    const result = run(["git", ...args], root, env);
-
-    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.output}`);
-  }
-
-  const tree = run(["git", "write-tree"], root, env);
-
-  if (tree.exitCode !== 0) throw new Error(`git write-tree failed: ${tree.output}`);
-
-  const commit = git(root, "commit-tree", tree.output.trim(), "-p", "HEAD", "-m", "fix-regressions snapshot");
   const checkout = join(scratch, "tree");
 
-  git(root, "worktree", "add", "--detach", checkout, commit);
+  git(root, "worktree", "add", "--detach", checkout, "HEAD");
+
+  if (realpathSync(git(checkout, "rev-parse", "--show-toplevel")) !== realpathSync(checkout))
+    throw new Error(`git resolves ${checkout} to another repository`);
+
+  const diff = run(["git", "diff", "HEAD", "--binary"], root);
+
+  if (diff.exitCode !== 0) throw new Error(`git diff failed: ${diff.output}`);
+
+  if (diff.output.trim() !== "") {
+    const applied = run(["git", "apply", "--binary"], checkout, {}, new TextEncoder().encode(diff.output));
+
+    if (applied.exitCode !== 0) throw new Error(`could not copy uncommitted changes: ${applied.output}`);
+  }
+
+  for (const file of git(root, "ls-files", "--others", "--exclude-standard").split("\n").filter(Boolean))
+    cpSync(join(root, file), join(checkout, file));
 
   for (const parent of ["", "packages", "apps"]) {
     const dirs = parent === "" ? [""] : readdirSync(join(root, parent)).map((name) => join(parent, name));
@@ -187,7 +302,8 @@ function snapshotTree(scratch: string): string {
       for (const linked of ["node_modules", "dist"]) {
         const source = join(root, dir, linked);
 
-        if (existsSync(source) && existsSync(join(checkout, dir))) symlinkSync(source, join(checkout, dir, linked));
+        if (existsSync(source) && existsSync(join(checkout, dir)))
+          symlinkSync(source, join(checkout, dir, linked));
       }
     }
   }
@@ -205,11 +321,13 @@ const scratch = mkdtempSync(join(tmpdir(), "fix-regressions-"));
 
 let failures = 0;
 
+console.log(`fast-check seed: ${seed}`);
+
 try {
   const tree = snapshotTree(scratch);
 
   for (const entry of manifest) {
-    const verdict = checkEntry(tree, entry, knownFixes);
+    const verdict = checkEntry(scratch, tree, entry, knownFixes);
 
     console.log(`${entry.commit} ${verdict === "covered" ? "COVERED" : "NOT COVERED"} ${entry.bug}`);
 
@@ -220,9 +338,11 @@ try {
     }
   }
 } finally {
-  run(["git", "worktree", "remove", "--force", join(scratch, "tree")], root);
+  const removed = run(["git", "worktree", "remove", "--force", join(scratch, "tree")], root);
+
+  if (removed.exitCode !== 0) console.error(`could not remove scratch worktree: ${removed.output}`);
+
   rmSync(scratch, { recursive: true, force: true });
-  run(["git", "worktree", "prune"], root);
 }
 
 console.log(`fix commits: ${knownFixes.size}`);
