@@ -69,7 +69,10 @@ fc.configureGlobal({
 });
 `;
 
-const seed = crypto.getRandomValues(new Int32Array(1))[0] ?? 1;
+const seed =
+  process.env.FIX_REGRESSIONS_SEED === undefined
+    ? (crypto.getRandomValues(new Int32Array(1))[0] ?? 1)
+    : z.coerce.number().int().min(-2_147_483_648).max(2_147_483_647).parse(process.env.FIX_REGRESSIONS_SEED);
 
 function cleanEnv(extraEnv: Record<string, string>) {
   const env: Record<string, string | undefined> = {};
@@ -210,6 +213,9 @@ function problems(entry: Entry, knownFixes: Set<string>): string[] {
 
   const files = patchedFiles(join(root, entry.revert));
 
+  if (/^ (rename|copy|mode change) /m.test(git(root, "apply", "--summary", join(root, entry.revert))))
+    found.push(`${entry.revert} renames, copies or changes the mode of a file`);
+
   if (files.length === 0) found.push(`${entry.revert} changes nothing`);
 
   for (const file of files) {
@@ -321,7 +327,7 @@ const scratch = mkdtempSync(join(tmpdir(), "fix-regressions-"));
 
 let failures = 0;
 
-console.log(`fast-check seed: ${seed}`);
+console.log(`fast-check seed: ${seed} (replay with FIX_REGRESSIONS_SEED=${seed})`);
 
 try {
   const tree = snapshotTree(scratch);
