@@ -33,5 +33,12 @@
     "bug": "SMTP send failures were always retryable with unknown delivery; 5xx replies must be permanent and reply-coded failures not_sent",
     "test": "packages/email-sdk/src/smtp.property.test.ts",
     "revert": "scripts/fix-regressions/4381362.patch"
+  },
+  {
+    "commit": "57d9da0",
+    "pr": 343,
+    "bug": "zeptomail() crashed with a bare TypeError on non-string tokens and accepted an empty token instead of throwing EmailValidationError",
+    "test": "packages/email-sdk/src/zeptomail.property.test.ts",
+    "revert": "scripts/fix-regressions/57d9da0.patch"
   }
 ]

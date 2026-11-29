@@ -1,0 +1,26 @@
+diff --git a/packages/email-sdk/src/zeptomail.ts b/packages/email-sdk/src/zeptomail.ts
+index 81d14e3..2539848 100644
+--- a/packages/email-sdk/src/zeptomail.ts
++++ b/packages/email-sdk/src/zeptomail.ts
+@@ -1,6 +1,4 @@
+-import { EmailValidationError } from "./errors.js";
+ import { firstString, jsonProvider } from "./http.js";
+-import { isString } from "./internal/decode.js";
+ import { base64Attachments, emailParts } from "./payloads.js";
+ import type { EmailAddress, EmailAdapter, OneOrMany, EmailNativePassthrough } from "./types.js";
+ import { SUPPORTED_MESSAGE_FIELDS, assertSupportedMessageFields } from "./utils.js";
+@@ -55,14 +53,7 @@ export function zeptomail(
+ 
+ const TOKEN_PREFIX = "Zoho-enczapikey ";
+ 
+-// The token is typed as a string, but untyped callers can pass anything (an
+-// un-awaited secret loader's Promise, a number), and calling startsWith on that
+-// threw a bare TypeError. Check it at runtime and name the bad option instead.
+ function zeptoAuthorization(token: string) {
+-  if (!isString(token) || token === "") {
+-    throw new EmailValidationError("zeptomail token must be a non-empty string.");
+-  }
+-
+   return token.startsWith(TOKEN_PREFIX) ? token : `${TOKEN_PREFIX}${token}`;
+ }
+ 
