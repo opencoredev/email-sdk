@@ -301,7 +301,8 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.json && bun ../../scripts/build-email-sdk-cjs.mjs && chmod 755 dist/cli.js",
     "check-types": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.type-tests.json",
-    "test": "bun test --parallel=4",
+    "test": "bun test --parallel=4 ./examples",
+    "test:src": "bun test --parallel=4 ./src",
     "prepack": "bun run build"
   },
   "devDependencies": {

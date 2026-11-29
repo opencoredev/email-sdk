@@ -6,7 +6,8 @@
       "dependsOn": ["$TURBO_EXTENDS$", "build"]
     },
     "test": {
-      "dependsOn": ["$TURBO_EXTENDS$", "build"]
-    }
+      "dependsOn": ["$TURBO_EXTENDS$", "build", "test:src"]
+    },
+    "test:src": {}
   }
 }
