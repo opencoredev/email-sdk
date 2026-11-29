@@ -439,8 +439,8 @@ Defaults: 3 attempts, exponential backoff from 1 minute (1m, 2m, 4m), configurab
 per step. An `EmailSdkError` with `retryable: false` (validation errors, permanent provider
 rejections) fails immediately. A route error (every adapter failed) is retryable when any adapter
 failure inside it is, so a 503 retries and a 400 fails. Errors are recognized by `code`,
-`retryable`, and `name` rather than `instanceof`, because a CommonJS build bundles each package
-entry with its own copy of the error classes. Retries are timers, not in-process sleeps, so a crash during backoff
+`retryable`, and `name` rather than `instanceof`, because an app that loads both the ESM and the
+CommonJS build holds two copies of the error classes. Retries are timers, not in-process sleeps, so a crash during backoff
 loses nothing. The email client's own `retry` option still applies inside each attempt.
 
 A retry restarts the route at its first adapter. So a send failure that may still have delivered

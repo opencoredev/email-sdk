@@ -1,9 +1,13 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const packageDir = resolve(fileURLToPath(new URL("..", import.meta.url)), "packages/email-sdk");
+
+const sourceDir = resolve(packageDir, "src");
+
+const distDir = resolve(packageDir, "dist");
 
 const packageJson = JSON.parse(await readFile(resolve(packageDir, "package.json"), "utf8"));
 
@@ -12,88 +16,70 @@ const entrypoints = Object.values(packageJson.exports)
   .filter(Boolean)
   .map((target) => target.replace(/^\.\/dist\//, "").replace(/\.js$/, ""));
 
-const errorsSource = resolve(packageDir, "src", "errors.ts");
-
-// Bun can't split shared code across CommonJS outputs, so each entrypoint would inline its own
-// copy of the error classes. Core then fails `instanceof EmailAdapterError` for an error thrown by
-// a separately required adapter and loses its delivery classification. Every entrypoint instead
-// requires one shared dist/errors.cjs, which keeps error class identity across entrypoints.
+// Every source module becomes its own dist/<path>.cjs, the same layout tsc gives the ESM build, and
+// keeps its relative imports as require() calls of the sibling .cjs files. CommonJS entrypoints then
+// share one copy of each module, like the ESM build: an error class has one identity across
+// entrypoints (core's `instanceof EmailAdapterError` holds for an error a separately required adapter
+// throws), and no entrypoint inlines its own copy of core or of the package's dependencies.
 //
-// Bun 1.3 keeps the original specifier (`../errors.js`) for an external that onResolve redirects,
-// while newer Bun writes the returned path. So the plugin records every specifier that pointed at
-// src/errors.ts, and rewriteSharedErrors() points those requires at ./errors.cjs after each build.
-// All CommonJS outputs sit flat in dist/, so ./errors.cjs is right for every one of them.
-const sharedErrorSpecifiers = new Set(["./errors.cjs"]);
-
-const sharedErrors = {
-  name: "shared-errors",
-  setup(build) {
-    build.onResolve({ filter: /(^|\/)errors\.js$/ }, (args) => {
-      const target = resolve(dirname(args.importer), args.path).replace(/\.js$/, ".ts");
-
-      if (target !== errorsSource) return undefined;
-
-      sharedErrorSpecifiers.add(args.path);
-
-      return { path: "./errors.cjs", external: true };
-    });
-  },
+// transpileModule has no package.json to read, so NodeNext emits CommonJS for every file and keeps
+// dynamic import() as a real import, which an ESM-only optional peer like @react-email/render needs.
+const compilerOptions = {
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  target: ts.ScriptTarget.ESNext,
+  jsx: ts.JsxEmit.ReactJSX,
+  esModuleInterop: true,
+  removeComments: true,
 };
 
-async function rewriteSharedErrors(outputPath) {
-  const code = await readFile(outputPath, "utf8");
+const localRequire = /\brequire\("(\.\.?\/[^"]+)\.js"\)/g;
 
-  // Bun emits each external as its own `var import_x = require("...");` line. Matching only that
-  // statement keeps string literals that merely contain "require(...)" untouched.
-  const rewritten = code.replace(
-    /^(var import_\w+ = )require\((["'])([^"']+)\2\);$/gm,
-    (statement, binding, _quote, specifier) =>
-      sharedErrorSpecifiers.has(specifier) ? `${binding}require("./errors.cjs");` : statement,
-  );
+const pending = [];
 
-  if (rewritten !== code) await writeFile(outputPath, rewritten);
+const built = new Set();
+
+for (const entrypoint of new Set(["errors", ...entrypoints])) {
+  pending.push(await sourceFile(resolve(sourceDir, entrypoint)));
 }
 
-// Bun 1.3 drops the module bodies when a CommonJS entry only re-exports (src/index.ts), so the
-// built index.cjs threw "import_core is not defined" on first property access. Building each
-// entry through a one-line `export * from` wrapper produces complete output. No entry has a
-// default export, which `export *` would drop.
-const wrapperDir = await mkdtemp(join(tmpdir(), "email-sdk-cjs-"));
+while (pending.length > 0) {
+  const source = pending.pop();
 
-try {
-  for (const entrypoint of new Set(["errors", ...entrypoints])) {
-    await buildEntrypoint(entrypoint);
-  }
-} finally {
-  await rm(wrapperDir, { recursive: true, force: true });
+  if (built.has(source)) continue;
+
+  built.add(source);
+  await buildModule(source);
 }
 
-async function buildEntrypoint(entrypoint) {
-  const source = resolve(packageDir, "src", `${entrypoint}.ts`);
-  const sourceWithTsx = resolve(packageDir, "src", `${entrypoint}.tsx`);
-  const resolvedSource = await Bun.file(source).exists() ? source : sourceWithTsx;
-
-  if (!(await Bun.file(resolvedSource).exists())) {
-    throw new Error(`Cannot find CommonJS entrypoint source for ${entrypoint}: ${resolvedSource}`);
-  }
-
-  const wrapper = join(wrapperDir, `${entrypoint}.ts`);
-  await writeFile(wrapper, `export * from ${JSON.stringify(resolvedSource)};\n`);
-
-  const result = await Bun.build({
-    entrypoints: [wrapper],
-    outdir: resolve(packageDir, "dist"),
-    naming: `${entrypoint}.cjs`,
-    format: "cjs",
-    target: "node",
-    write: true,
-    external: ["ai", "react", "react-dom", "@react-email/render"],
-    plugins: [sharedErrors],
+async function buildModule(source) {
+  const { outputText } = ts.transpileModule(await readFile(source, "utf8"), {
+    fileName: source,
+    compilerOptions,
   });
 
-  if (!result.success) {
-    throw new AggregateError(result.logs, `Failed to build CommonJS entrypoint ${entrypoint}`);
+  // A relative import() would load the ESM sibling from CommonJS and split module state, and the
+  // graph walk only follows require(), so it fails the build instead.
+  if (/\bimport\(\s*["'`]\.\.?\//.test(outputText)) {
+    throw new Error(`${relative(packageDir, source)} has a relative dynamic import, which the CommonJS build cannot follow`);
   }
 
-  for (const output of result.outputs) await rewriteSharedErrors(output.path);
+  for (const [, specifier] of outputText.matchAll(localRequire)) {
+    pending.push(await sourceFile(resolve(dirname(source), specifier)));
+  }
+
+  const output = resolve(distDir, relative(sourceDir, source).replace(/\.tsx?$/, ".cjs"));
+
+  await mkdir(dirname(output), { recursive: true });
+  await writeFile(output, outputText.replace(localRequire, 'require("$1.cjs")'));
+}
+
+async function sourceFile(pathWithoutExtension) {
+  for (const extension of [".ts", ".tsx"]) {
+    const candidate = `${pathWithoutExtension}${extension}`;
+
+    if (await Bun.file(candidate).exists()) return candidate;
+  }
+
+  throw new Error(`Cannot find CommonJS module source for ${relative(packageDir, pathWithoutExtension)}`);
 }

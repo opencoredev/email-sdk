@@ -1025,8 +1025,8 @@ export function builtInAdapterDefinition<Name extends BuiltInAdapterName>(
   };
 }
 
-// The CommonJS build bundles each entry point on its own, so a client from
-// "@opencoredev/email-sdk" and an adapter from "@opencoredev/email-sdk/resend"
+// An app can load a client from the ESM build of "@opencoredev/email-sdk" and an
+// adapter from the CommonJS build of "@opencoredev/email-sdk/resend", which
 // hold different copies of these objects. A registered symbol is the same in
 // every copy, so it marks them instead of object identity.
 const BUILT_IN_ADAPTER_MARK = Symbol.for("@opencoredev/email-sdk/built-in-adapter");
