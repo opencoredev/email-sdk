@@ -4,71 +4,96 @@
     "pr": 285,
     "bug": "emailAddressOf took the first <...> anywhere, so quoted display names and comments holding <x> or a trailing comment resolved to the wrong mailbox",
     "test": "packages/email-sdk/src/address.property.test.ts",
-    "revert": "scripts/fix-regressions/ceceea2.patch"
+    "revert": "scripts/fix-regressions/ceceea2.patch",
+    "property": "a name-addr resolves to its angle-addr whatever the name and comments hold"
   },
   {
     "commit": "445d658",
     "pr": 347,
     "bug": "null, undefined or primitive attachment entries and non-array attachments were not rejected with a validation error naming them (non-iterables crashed, strings were iterated or sent)",
     "test": "packages/email-sdk/src/attachments.property.test.ts",
-    "revert": "scripts/fix-regressions/445d658.patch"
+    "revert": "scripts/fix-regressions/445d658.patch",
+    "property": "the first non-object entry is named in the validation error and nothing is sent"
   },
   {
     "commit": "6b56f95",
     "pr": 366,
     "bug": "native option snapshots copied shared references without a node or text budget and reported cycles only as a nesting-depth error",
     "test": "packages/email-sdk/src/internal/snapshot.native.property.test.ts",
-    "revert": "scripts/fix-regressions/6b56f95.patch"
+    "revert": "scripts/fix-regressions/6b56f95.patch",
+    "property": "shared containers that expand past the node budget are rejected before any send"
   },
   {
     "commit": "e0ee155",
     "pr": 322,
     "bug": "HTTP adapters reported every 4xx rejection as delivery unknown, so fallback stopped after a definite 401 or 422 instead of trying the next adapter",
     "test": "packages/email-sdk/src/core.fallback-delivery.property.test.ts",
-    "revert": "scripts/fix-regressions/e0ee155.patch"
+    "revert": "scripts/fix-regressions/e0ee155.patch",
+    "property": "any 4xx other than 408, 409 and 429 moves to the fallback adapter"
   },
   {
     "commit": "4381362",
     "pr": 227,
     "bug": "SMTP send failures were always retryable with unknown delivery; 5xx replies must be permanent and reply-coded failures not_sent",
     "test": "packages/email-sdk/src/smtp.property.test.ts",
-    "revert": "scripts/fix-regressions/4381362.patch"
+    "revert": "scripts/fix-regressions/4381362.patch",
+    "property": "a 4xx reply is retryable, a 5xx reply is permanent, and neither delivered the message"
   },
   {
     "commit": "57d9da0",
     "pr": 343,
     "bug": "zeptomail() crashed with a bare TypeError on non-string tokens and accepted an empty token instead of throwing EmailValidationError",
     "test": "packages/email-sdk/src/zeptomail.property.test.ts",
-    "revert": "scripts/fix-regressions/57d9da0.patch"
+    "revert": "scripts/fix-regressions/57d9da0.patch",
+    "property": "any token that is not a non-empty string throws EmailValidationError at construction"
+  },
+  {
+    "commit": "c77fd08",
+    "pr": 364,
+    "bug": "CLI SMTP sends passed requireTLS: false, so AUTH went over plaintext without --allow-insecure-auth, and malformed TLS flags were silently accepted",
+    "test": "packages/email-sdk/src/cli.property.test.ts",
+    "revert": "scripts/fix-regressions/c77fd08.patch",
+    "property": "AUTH goes over plaintext only when insecure auth is explicitly allowed and TLS is not demanded"
   },
   {
     "commit": "20d4db4",
-    "bug": "Cloudflare Worker binding payload used the REST address shape ({ address, name }), a plain-string replyTo, and extra reply_to/content_id fields instead of the binding's { email, name } contract",
+    "bug": "Cloudflare Worker binding payload used the REST address form ({ address, name }) for from and replyTo and added snake_case reply_to/content_id duplicates instead of the binding's { email, name } and camelCase fields",
     "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "property": "named from and replyTo reach the binding as { email, name } with no snake_case fields",
     "revert": "scripts/fix-regressions/20d4db4.patch"
   },
   {
     "commit": "a7044db",
     "bug": "Cloudflare binding send threw when the binding resolved without a result object",
     "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "property": "the response id is the result's messageId, or undefined when the binding returns nothing",
     "revert": "scripts/fix-regressions/a7044db.patch"
   },
   {
     "commit": "f69e20d",
-    "bug": "Cloudflare binding sent contentId attachments as disposition attachment (and inline ones without a contentId), and marked transient binding errors (E_RATE_LIMIT_EXCEEDED, E_INTERNAL_SERVER_ERROR) non-retryable",
+    "bug": "Cloudflare binding sent contentId attachments with disposition attachment and inline ones without a contentId, instead of inline exactly when a contentId is set",
     "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "property": "an attachment is inline with its contentId exactly when it has a contentId",
     "revert": "scripts/fix-regressions/f69e20d.patch"
+  },
+  {
+    "commit": "f69e20d",
+    "bug": "Cloudflare binding errors with transient codes (E_RATE_LIMIT_EXCEEDED, E_INTERNAL_SERVER_ERROR) were marked non-retryable",
+    "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "property": "a binding failure is retryable exactly for Cloudflare's transient error codes",
+    "revert": "scripts/fix-regressions/f69e20d-retryable.patch"
   },
   {
     "commit": "fd13171",
     "pr": 195,
-    "bug": "cloudflare({ binding }) ignored the Worker SendEmail binding and fell back to the REST transport",
+    "bug": "cloudflare({ binding }) ignored the Worker SendEmail binding and sent over the REST transport",
     "test": "packages/email-sdk/src/cloudflare.property.test.ts",
+    "property": "a binding adapter sends through the binding and never over HTTP",
     "revert": "scripts/fix-regressions/fd13171.patch",
     "ported": [
       {
         "file": "packages/email-sdk/src/cloudflare.ts",
-        "reason": "fd13171 is a merge whose combined diff is empty (its tree equals its second parent); its first-parent diff added the binding dispatch in cloudflare.ts"
+        "reason": "fd13171 is a merge whose combined diff is empty; its first-parent diff added the binding dispatch in cloudflare.ts"
       }
     ]
   },
@@ -77,13 +102,15 @@
     "pr": 187,
     "bug": "A static idempotency-key adapter header overrode or was joined with the per-send idempotency key in the Resend and JetEmail requests",
     "test": "packages/email-sdk/src/idempotency-key.property.test.ts",
+    "property": "Resend and JetEmail send exactly the per-send key, whatever the static header's casing",
     "revert": "scripts/fix-regressions/97ab553.patch"
   },
   {
     "commit": "76fc0ef",
     "pr": 37,
-    "bug": "Scaleway, Plunk, Mailtrap and Loops request bodies did not match their provider docs: string addresses and a header object for Scaleway and Plunk, and replyTo, headers, metadata and attachments rejected or dropped",
+    "bug": "Scaleway and Plunk serialized addresses as strings (\"Name <email>\" or a bare email for Scaleway) instead of the documented { email, name } objects",
     "test": "packages/email-sdk/src/provider-request-bodies.property.test.ts",
+    "property": "Scaleway and Plunk send addresses as { email, name } objects, never as Name <email> strings",
     "revert": "scripts/fix-regressions/76fc0ef.patch"
   },
   {
@@ -91,6 +118,7 @@
     "pr": 239,
     "bug": "registerRoutes() registered unverified webhook routes when no verifier was passed",
     "test": "packages/convex-email/src/client/index.property.test.ts",
+    "property": "registerRoutes without verify (and without the explicit unsafe opt-in) registers nothing",
     "revert": "scripts/fix-regressions/7c01879-webhooks.patch"
   },
   {
@@ -98,6 +126,7 @@
     "pr": 239,
     "bug": "attachment fetches connected to hosts that resolve to private, loopback, or link-local addresses",
     "test": "packages/convex-email/src/attachments.property.test.ts",
+    "property": "a host that resolves to any non-public address is refused before the transport runs",
     "revert": "scripts/fix-regressions/7c01879-public-ip.patch",
     "ported": [
       {
@@ -111,6 +140,7 @@
     "pr": 191,
     "bug": "remote attachment fetches followed redirects without revalidating the target, buffered unbounded bodies, and had no timeout",
     "test": "packages/convex-email/src/attachments.property.test.ts",
+    "property": "every redirect hop is revalidated, so a redirect cannot reach an unsafe URL",
     "revert": "scripts/fix-regressions/bcf0306.patch",
     "ported": [
       {
@@ -124,6 +154,7 @@
     "pr": 341,
     "bug": "exposeApi() send and sendBatch accepted caller-supplied adapter config, letting a caller pick the credential env var and base URL",
     "test": "packages/convex-email/src/client/index.property.test.ts",
+    "property": "public send and sendBatch reject any adapters field before queueing",
     "revert": "scripts/fix-regressions/a8975b5-public-adapters.patch"
   },
   {
@@ -131,6 +162,7 @@
     "pr": 190,
     "bug": "a stale worker whose processing lease was recovered could still record attempts and mark the email sent or failed",
     "test": "packages/convex-email/src/component.property.test.ts",
+    "property": "a worker whose lease was recovered cannot record attempts or complete the email",
     "revert": "scripts/fix-regressions/308074d.patch"
   },
   {
@@ -138,6 +170,7 @@
     "pr": 341,
     "bug": "a sender env() mapping that threw ran before markProcessing, leaving the email queued with no attempt or error",
     "test": "packages/convex-email/src/component.property.test.ts",
+    "property": "a throwing env mapping fails each leased attempt until the email is failed",
     "revert": "scripts/fix-regressions/a8975b5-env-lease.patch"
   },
   {
@@ -145,6 +178,7 @@
     "pr": 321,
     "bug": "The Build Output config Vercel serves lacked the site's security headers and the /?mode=agent rewrite, because Vercel ignores vercel.json headers and rewrites for Build Output deploys",
     "test": "apps/docs/lib/vercel-config-patch.property.test.ts",
+    "property": "every path gets the security headers, whatever routes blume build wrote",
     "revert": "scripts/fix-regressions/98b12ed.patch",
     "ported": [
       {
@@ -158,6 +192,7 @@
     "pr": 49,
     "bug": "A nested archived docs index.md URL (/docs/v/<release>/<slug>/index.md) did not resolve to its page; only the top-level index.md did",
     "test": "apps/docs/lib/vercel-config-patch.property.test.ts",
+    "property": "a nested index.md under a real archived page redirects to that page's Markdown",
     "revert": "scripts/fix-regressions/e6ae7d2.patch",
     "ported": [
       {
@@ -171,13 +206,7 @@
     "pr": 31,
     "bug": "email-sdk doctor reported an adapter unconfigured when its credentials were passed as flags instead of environment variables",
     "test": "packages/email-sdk/src/cli-doctor.property.test.ts",
+    "property": "an adapter configured only through its flags passes the configuration check",
     "revert": "scripts/fix-regressions/2640992.patch"
-  },
-  {
-    "commit": "c77fd08",
-    "pr": 364,
-    "bug": "CLI SMTP sends passed requireTLS: false, so AUTH went over plaintext without --allow-insecure-auth, and malformed TLS flags were silently accepted",
-    "test": "packages/email-sdk/src/cli.property.test.ts",
-    "revert": "scripts/fix-regressions/c77fd08.patch"
   }
 ]

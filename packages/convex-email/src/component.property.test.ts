@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { anyApi, createFunctionHandle, makeFunctionReference } from "convex/server";
+import { describe, expect, jest, test } from "bun:test";
+import { anyApi, createFunctionHandle, internalActionGeneric, makeFunctionReference } from "convex/server";
+import { v } from "convex/values";
 import { convexTest } from "convex-test";
 import fc from "fast-check";
 
@@ -7,7 +8,7 @@ import { api } from "./component/_generated/api.js";
 import schema from "./component/schema.js";
 import { emailSender } from "./node/index.js";
 import type { ConvexEmailComponentApi } from "./shared/componentApi.js";
-import { modules, RENAMED_SENDER } from "../test-support/sender.js";
+import { modules } from "./testing.js";
 
 const message = {
   from: "Acme <hello@example.com>",
@@ -18,6 +19,8 @@ const message = {
 
 const processingTimeoutMs = 10 * 60 * 1_000;
 
+const rootComponent: ConvexEmailComponentApi = anyApi;
+
 type StaleCompletion =
   | { kind: "sent"; providerMessageId: string }
   | { kind: "failed"; error: string; retryable: boolean }
@@ -26,28 +29,58 @@ type StaleCompletion =
 const staleCompletion: fc.Arbitrary<StaleCompletion> = fc.oneof(
   fc.record({ kind: fc.constant("sent"), providerMessageId: fc.string({ minLength: 1, maxLength: 12 }) }),
   fc.record({ kind: fc.constant("failed"), error: fc.string({ maxLength: 20 }), retryable: fc.boolean() }),
-  fc.record({ kind: fc.constant("attempt"), adapter: fc.string({ minLength: 1, maxLength: 8 }), attempt: fc.integer({ min: 1, max: 5 }) }),
-);
-
-const rootComponent: ConvexEmailComponentApi = anyApi;
-
-/** The error the throwing sender's `env` mapping raises in the current run. */
-let envError = "";
-
-const envModules = {
-  ...modules,
-  "./component/throwingEnvSender.ts": async () => ({
-    send: emailSender(rootComponent, {
-      env: () => {
-        throw new Error(envError);
-      },
-    }),
+  fc.record({
+    kind: fc.constant("attempt"),
+    adapter: fc.string({ minLength: 1, maxLength: 8 }),
+    attempt: fc.integer({ min: 1, max: 5 }),
   }),
-};
-
-const THROWING_ENV_SENDER = await convexTest(schema, envModules).run(
-  async () => await createFunctionHandle(makeFunctionReference<"action", { emailId: string }, null>("throwingEnvSender:send")),
 );
+
+/** A convex-test instance whose only sender records each scheduled send in `dispatched` and does nothing else. */
+async function recordingSenderTest(dispatched: string[]) {
+  const t = convexTest(schema, {
+    ...modules,
+    "./component/recordingSender.ts": async () => ({
+      send: internalActionGeneric({
+        args: { emailId: v.string() },
+        returns: v.null(),
+        handler: async (_ctx, args) => {
+          dispatched.push(args.emailId);
+
+          return null;
+        },
+      }),
+    }),
+  });
+
+  const sender = await t.run(
+    async () =>
+      await createFunctionHandle(makeFunctionReference<"action", { emailId: string }, null>("recordingSender:send")),
+  );
+
+  return { t, sender };
+}
+
+/** A convex-test instance whose sender's `env` mapping throws `error` on every send. */
+async function throwingEnvSenderTest(error: string) {
+  const t = convexTest(schema, {
+    ...modules,
+    "./component/throwingEnvSender.ts": async () => ({
+      send: emailSender(rootComponent, {
+        env: () => {
+          throw new Error(error);
+        },
+      }),
+    }),
+  });
+
+  const sender = await t.run(
+    async () =>
+      await createFunctionHandle(makeFunctionReference<"action", { emailId: string }, null>("throwingEnvSender:send")),
+  );
+
+  return { t, sender };
+}
 
 describe("fix 308074d (#190): stale email workers are fenced by their processing lease", () => {
   test("a worker whose lease was recovered cannot record attempts or complete the email", async () => {
@@ -57,15 +90,15 @@ describe("fix 308074d (#190): stale email workers are fenced by their processing
         fc.nat(),
         fc.array(staleCompletion, { minLength: 1, maxLength: 4 }),
         async (recoveries, staleChoice, completions) => {
-          const t = convexTest(schema, modules);
-          const originalNow = Date.now;
-          let clock = 1_000;
-
-          Date.now = () => clock;
+          jest.useFakeTimers();
+          jest.setSystemTime(1_000);
 
           try {
+            const dispatched: string[] = [];
+            const { t, sender } = await recordingSenderTest(dispatched);
+
             const emailId = await t.mutation(api.lib.enqueue, {
-              sender: RENAMED_SENDER,
+              sender,
               ...message,
               idempotencyKey: "stale-lease:ada@example.com",
               adapters: [{ kind: "memory" }],
@@ -79,7 +112,7 @@ describe("fix 308074d (#190): stale email workers are fenced by their processing
               const worker = await t.mutation(api.lib.markProcessing, { emailId });
 
               staleLeases.push(worker?.processingLease ?? -1);
-              clock += processingTimeoutMs + 1;
+              jest.setSystemTime(Date.now() + processingTimeoutMs + 1);
               await t.mutation(api.lib.processDueEmails, { limit: 25 });
             }
 
@@ -126,47 +159,62 @@ describe("fix 308074d (#190): stale email workers are fenced by their processing
               }),
             ).toBe(true);
 
+            await t.finishAllScheduledFunctions(jest.runAllTimers);
+
+            expect(dispatched).toEqual(Array.from({ length: recoveries + 1 }, () => emailId));
             expect(await t.query(api.lib.status, { emailId })).toMatchObject({
               status: "sent",
               providerMessageId: "current-provider-id",
             });
           } finally {
-            Date.now = originalNow;
+            jest.useRealTimers();
           }
         },
       ),
       { numRuns: 40 },
     );
-  });
+  }, 20_000);
 });
 
 describe("fix a8975b5 (#341): a throwing sender env mapping fails inside the leased attempt", () => {
-  test("the email records the attempt and the env error instead of staying queued untouched", async () => {
+  test("a throwing env mapping fails each leased attempt until the email is failed", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.string({ minLength: 1, maxLength: 40 }), fc.integer({ min: 1, max: 3 }), async (error, maxAttempts) => {
-        const t = convexTest(schema, envModules);
+      fc.asyncProperty(
+        fc.string({ minLength: 1, maxLength: 40 }),
+        fc.integer({ min: 1, max: 3 }),
+        fc.integer({ min: 1, max: 60_000 }),
+        async (error, maxAttempts, retryBaseMs) => {
+          jest.useFakeTimers();
+          jest.setSystemTime(1_000);
 
-        envError = error;
+          try {
+            const { t, sender } = await throwingEnvSenderTest(error);
 
-        const emailId = await t.mutation(api.lib.enqueue, {
-          sender: THROWING_ENV_SENDER,
-          ...message,
-          adapters: [{ kind: "memory" }],
-          adapter: "memory",
-          maxAttempts,
-          retryBaseMs: 60_000,
-        });
+            const emailId = await t.mutation(api.lib.enqueue, {
+              sender,
+              ...message,
+              adapters: [{ kind: "memory" }],
+              adapter: "memory",
+              maxAttempts,
+              retryBaseMs,
+            });
 
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        await t.finishInProgressScheduledFunctions();
+            await t.finishAllScheduledFunctions(jest.runAllTimers);
 
-        expect(await t.query(api.lib.status, { emailId })).toMatchObject({
-          status: maxAttempts === 1 ? "failed" : "queued",
-          attemptCount: 1,
-          lastError: error,
-        });
-      }),
+            const events = await t.query(api.lib.listEvents, { emailId });
+
+            expect(await t.query(api.lib.status, { emailId })).toMatchObject({
+              status: "failed",
+              attemptCount: maxAttempts,
+              lastError: error,
+            });
+            expect(events.filter((event) => event.type === "processing")).toHaveLength(maxAttempts);
+          } finally {
+            jest.useRealTimers();
+          }
+        },
+      ),
       { numRuns: 25 },
     );
-  });
+  }, 20_000);
 });

@@ -1,5 +1,5 @@
 diff --git a/packages/email-sdk/src/cloudflare.ts b/packages/email-sdk/src/cloudflare.ts
-index 0f6ad8d..72a53a4 100644
+index 0f6ad8d..bb5fb68 100644
 --- a/packages/email-sdk/src/cloudflare.ts
 +++ b/packages/email-sdk/src/cloudflare.ts
 @@ -118,12 +118,13 @@ function fromBinding(
@@ -27,31 +27,7 @@ index 0f6ad8d..72a53a4 100644
                }
              : {
                  content: attachment.content!,
-@@ -147,7 +149,13 @@ function fromBinding(
-       };
- 
-       try {
--        const result = await binding.send(payload);
-+        const result = (await binding.send(payload)) as
-+          | { id?: string; messageId?: string }
-+          | void;
-+        const id =
-+          typeof result === "object" && result !== null
-+            ? (result.id ?? result.messageId)
-+            : undefined;
- 
-         const accepted = [
-           ...stringAddresses(message.to),
-@@ -157,7 +165,7 @@ function fromBinding(
- 
-         return {
-           adapter: "cloudflare",
--          id: result?.messageId,
-+          id,
-           accepted,
-           raw: result ?? undefined,
-         };
-@@ -262,19 +270,6 @@ function cloudflareAddress(address: EmailAddress) {
+@@ -262,19 +264,6 @@ function cloudflareAddress(address: EmailAddress) {
    };
  }
  
@@ -71,7 +47,7 @@ index 0f6ad8d..72a53a4 100644
  function cloudflareRecipients(addresses: OneOrMany<EmailAddress>) {
    return arrayify(addresses).map(cloudflareRecipient);
  }
-@@ -310,20 +305,6 @@ function cloudflareOptionalReplyTo(addresses: OneOrMany<EmailAddress> | undefine
+@@ -310,20 +299,6 @@ function cloudflareOptionalReplyTo(addresses: OneOrMany<EmailAddress> | undefine
    return cloudflareAddress(values[0]!);
  }
  

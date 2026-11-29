@@ -1,9 +1,12 @@
 import { describe, test } from "bun:test";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import fc from "fast-check";
 
 import { type ParsedRoute, patchVercelRoutes } from "./vercel-config-patch";
 import { securityHeaders } from "./vercel-headers";
-import { archivedDocsVersions } from "./versions";
+import { type ArchivedDocsVersion, archivedDocsVersions, archivedVersionContentPath } from "./versions";
 
 type Outcome = {
   headers: Map<string, string>;
@@ -141,12 +144,66 @@ describe("fix 98b12ed (#321): security headers and the agent rewrite ship in the
   });
 });
 
+const docsAppRoot = join(import.meta.dir, "..");
+
+function archivedPageExists(version: ArchivedDocsVersion, slug: string) {
+  const contentRoot = join(docsAppRoot, archivedVersionContentPath(version));
+
+  return existsSync(join(contentRoot, slug + ".mdx")) || existsSync(join(contentRoot, slug, "index.mdx"));
+}
+
+// Every page below an archive's docs root, read from the versioned content:
+// "adapters/index.mdx" is the page "adapters", "adapters/resend.mdx" the page
+// "adapters/resend". The docs root itself is a blume.config.ts redirect.
+const archivedPages = archivedDocsVersions.flatMap((version) =>
+  readdirSync(join(docsAppRoot, archivedVersionContentPath(version)), {
+    recursive: true,
+    encoding: "utf8",
+  }).flatMap((file) => {
+    if (!file.endsWith(".mdx")) return [];
+
+    const slug = file.replace(/\.mdx$/, "").replace(/(?:^|\/)index$/, "");
+
+    return slug === "" ? [] : [{ version, slug }];
+  }),
+);
+
 describe("fix e6ae7d2 (#49): a nested index.md resolves to its archived page", () => {
   const archivedVersion = fc.constantFrom(...archivedDocsVersions);
 
   const nestedSlug = fc
     .array(segment, { minLength: 1, maxLength: 4 })
     .map((slugs) => slugs.join("/"));
+
+  test("a nested index.md under a real archived page redirects to that page's Markdown", () => {
+    fc.assert(
+      fc.property(
+        generatedConfig,
+        fc.constantFrom(...archivedPages),
+        fc.boolean(),
+        (routes, page, legacyUrl) => {
+          const prefix = legacyUrl
+            ? "/docs/v/" + page.version.release
+            : "/" + page.version.id + "/docs";
+
+          const outcome = resolveRequest(
+            patchedRoutes(routes),
+            prefix + "/" + page.slug + "/index.md",
+            new URLSearchParams(),
+          );
+
+          const targetPrefix = "/" + page.version.id + "/docs/";
+
+          if (outcome.status !== 308 || !outcome.location?.startsWith(targetPrefix)) return false;
+
+          const targetSlug = outcome.location.slice(targetPrefix.length).replace(/\.md$/, "");
+
+          return targetSlug === page.slug && archivedPageExists(page.version, targetSlug);
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
 
   test("legacy /docs/v/<release>/<slug>/index.md redirects to /<id>/docs/<slug>.md", () => {
     fc.assert(

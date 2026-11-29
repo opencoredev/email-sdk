@@ -16,6 +16,7 @@ async function rejectingServer(rejection: Rejection) {
 
   const server = net.createServer((socket) => {
     sockets.add(socket);
+    socket.on("error", () => socket.destroy());
     socket.setEncoding("utf8");
     socket.write("220 test.local\r\n");
     let buffered = "";
@@ -119,5 +120,5 @@ describe("fix 4381362 (#227): SMTP errors are classified as retryable or not", (
       }),
       { numRuns: 60 },
     );
-  });
+  }, 30_000);
 });

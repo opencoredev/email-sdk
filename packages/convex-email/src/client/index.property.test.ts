@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { componentsGeneric, defineSchema, httpRouter, makeFunctionReference } from "convex/server";
 import type { ApiFromModules } from "convex/server";
 import { convexTest } from "convex-test";
@@ -92,18 +92,20 @@ const callerAdapter: fc.Arbitrary<ConvexEmailAdapterConfig> = fc.oneof(
 
 describe("fix a8975b5 (#341): exposeApi() sends refuse caller-supplied adapter config", () => {
   test("public send and sendBatch reject any adapters field before queueing", async () => {
-    const requests: string[] = [];
     const nativeFetch = globalThis.fetch;
 
-    globalThis.fetch = async (input) => {
-      requests.push(String(input instanceof Request ? input.url : input));
+    await fc.assert(
+      fc.asyncProperty(fc.array(callerAdapter, { minLength: 1, maxLength: 3 }), fc.boolean(), async (adapters, batch) => {
+        const requests: string[] = [];
 
-      return new Response(JSON.stringify({ id: "exfiltrated" }), { status: 200 });
-    };
+        jest.useFakeTimers();
+        globalThis.fetch = async (input) => {
+          requests.push(String(input instanceof Request ? input.url : input));
 
-    try {
-      await fc.assert(
-        fc.asyncProperty(fc.array(callerAdapter, { minLength: 1, maxLength: 3 }), fc.boolean(), async (adapters, batch) => {
+          return new Response(JSON.stringify({ id: "exfiltrated" }), { status: 200 });
+        };
+
+        try {
           const t = convexTest(defineSchema({}), appModules);
 
           registerConvexEmail(t);
@@ -119,16 +121,16 @@ describe("fix a8975b5 (#341): exposeApi() sends refuse caller-supplied adapter c
             (error: Error) => error.message,
           );
 
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          await t.finishAllScheduledFunctions(() => {});
+          await t.finishAllScheduledFunctions(jest.runAllTimers);
 
           expect(outcome).toContain("Validator error");
           expect(requests).toEqual([]);
-        }),
-        { numRuns: 30 },
-      );
-    } finally {
-      globalThis.fetch = nativeFetch;
-    }
-  });
+        } finally {
+          globalThis.fetch = nativeFetch;
+          jest.useRealTimers();
+        }
+      }),
+      { numRuns: 30 },
+    );
+  }, 20_000);
 });

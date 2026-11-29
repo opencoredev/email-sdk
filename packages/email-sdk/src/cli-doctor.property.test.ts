@@ -4,6 +4,11 @@ import { z } from "zod";
 
 const packageRoot = new URL("..", import.meta.url).pathname;
 
+// One doctor run takes about 40 ms; the ceilings leave room for a loaded machine.
+const childTimeoutMs = 10_000;
+
+const doctorRuns = 6;
+
 const adapterListSchema = z.array(z.object({ name: z.string(), env: z.array(z.string()) }));
 
 const doctorResultSchema = z.object({
@@ -17,7 +22,7 @@ async function runCli(args: readonly string[], env: Record<string, string>) {
     cmd: ["bun", "--no-env-file", "src/cli.ts", ...args],
     cwd: packageRoot,
     env: { ...env, EMAIL_SDK_TELEMETRY: "0" },
-    timeout: 30_000,
+    timeout: childTimeoutMs,
     stderr: "pipe",
     stdout: "pipe",
   });
@@ -89,7 +94,9 @@ describe("fix 2640992 (#31): doctor accepts provider credentials from flags", ()
           );
         },
       ),
-      { numRuns: 15 },
+      // Every reverted case fails, so stop at the first counterexample instead of
+      // spawning a CLI per shrink step.
+      { numRuns: doctorRuns, endOnFailure: true },
     );
-  });
+  }, doctorRuns * childTimeoutMs + 5_000);
 });

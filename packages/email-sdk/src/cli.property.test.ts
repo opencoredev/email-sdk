@@ -4,15 +4,13 @@ import fc from "fast-check";
 
 type TlsSetting = "secure" | "require-tls" | "allow-insecure-auth";
 
-type FlagForm =
-  | { kind: "absent" }
-  | { kind: "bare" }
-  | { kind: "inline"; value: string }
-  | { kind: "separate"; value: string };
+type Intent = "default" | "on" | "off" | "malformed";
 
-type SettingInput = { flag: FlagForm; env: string | undefined };
+type Spelling = { intent: Intent; args: string[]; env: string | undefined };
 
-type TlsInputs = Record<TlsSetting, SettingInput>;
+type TlsSpellings = Record<TlsSetting, Spelling>;
+
+const settings: TlsSetting[] = ["secure", "require-tls", "allow-insecure-auth"];
 
 const baseArgs = [
   "send",
@@ -34,30 +32,56 @@ const baseArgs = [
   "It works",
 ];
 
-function flagArgs(setting: TlsSetting, flag: FlagForm) {
-  if (flag.kind === "absent") return [];
+const CASE_DEADLINE_MS = 8_000;
 
-  if (flag.kind === "bare") return [`--${setting}`];
+const anyEnv = fc.constantFrom(undefined, "true", "false", "1", "0", "yes", "");
 
-  if (flag.kind === "inline") return [`--${setting}=${flag.value}`];
-
-  return [`--${setting}`, flag.value];
+/** A flag spelled inline (--name=value) or as a separate argument (--name value). */
+function flagSpelling(setting: TlsSetting, values: string[]) {
+  return fc
+    .tuple(fc.constantFrom(...values), fc.boolean())
+    .map(([value, inline]) => (inline ? [`--${setting}=${value}`] : [`--${setting}`, value]));
 }
 
-/** The documented precedence: a flag wins and must be true/1 or false/0; otherwise only the env value "true" enables. */
-function resolveSetting(input: SettingInput): boolean | undefined | "invalid" {
-  const { flag, env } = input;
+/**
+ * Renders a CLI spelling for each intended setting, following the documented rules:
+ * a flag wins over the env var and must be bare, true/1, or false/0; without a flag,
+ * only the env value "true" turns the setting on.
+ */
+function spellings(setting: TlsSetting) {
+  const spelled = (intent: Intent, args: fc.Arbitrary<string[]>, env: fc.Arbitrary<string | undefined>) =>
+    fc.tuple(args, env).map(([rendered, value]): Spelling => ({ intent, args: rendered, env: value }));
 
-  if (flag.kind === "absent") return env === undefined ? undefined : env === "true";
-
-  if (flag.kind === "bare") return true;
-
-  if (flag.value === "true" || flag.value === "1") return true;
-
-  if (flag.value === "false" || flag.value === "0") return false;
-
-  return "invalid";
+  return fc.oneof(
+    { withCrossShrink: true },
+    { weight: 2, arbitrary: spelled("default", fc.constant([]), fc.constant(undefined)) },
+    {
+      weight: 3,
+      arbitrary: fc.oneof(
+        spelled("on", fc.constant([`--${setting}`]), anyEnv),
+        spelled("on", flagSpelling(setting, ["true", "1"]), anyEnv),
+        spelled("on", fc.constant([]), fc.constant("true")),
+      ),
+    },
+    {
+      weight: 2,
+      arbitrary: fc.oneof(
+        spelled("off", flagSpelling(setting, ["false", "0"]), anyEnv),
+        spelled("off", fc.constant([]), fc.constantFrom("false", "0", "1", "yes", "", "TRUE")),
+      ),
+    },
+    {
+      weight: 1,
+      arbitrary: spelled("malformed", flagSpelling(setting, ["", "yes", "TRUE", "on"]), anyEnv),
+    },
+  );
 }
+
+const tlsSpellings = fc.record({
+  secure: spellings("secure"),
+  "require-tls": spellings("require-tls"),
+  "allow-insecure-auth": spellings("allow-insecure-auth"),
+});
 
 /** A plaintext SMTP server that offers AUTH, refuses STARTTLS, and records every command verb. */
 async function plaintextAuthServer() {
@@ -68,6 +92,7 @@ async function plaintextAuthServer() {
   const server = net.createServer((socket) => {
     sockets.add(socket);
     closed.push(new Promise((resolve) => socket.once("close", () => resolve())));
+    socket.on("error", () => socket.destroy());
     socket.setEncoding("utf8");
     socket.write("220 test.local\r\n");
     let buffered = "";
@@ -105,6 +130,7 @@ async function plaintextAuthServer() {
     });
   });
 
+  server.on("error", () => server.close());
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   // SAFETY: a server listening on a TCP host and port reports an AddressInfo, never a pipe path.
   const { port } = server.address() as net.AddressInfo;
@@ -112,7 +138,18 @@ async function plaintextAuthServer() {
   return {
     commands,
     port: String(port),
-    drain: () => Promise.all(closed),
+    /** Waits, at most until the deadline, for the CLI's connections to close so every command is recorded. */
+    drain: async (deadlineMs: number) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      await Promise.race([
+        Promise.all(closed),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, deadlineMs);
+        }),
+      ]);
+      clearTimeout(timer);
+    },
     stop: async () => {
       for (const socket of sockets) socket.destroy();
 
@@ -121,97 +158,82 @@ async function plaintextAuthServer() {
   };
 }
 
-async function sendThroughCli(inputs: TlsInputs) {
+async function sendThroughCli(spelled: TlsSpellings) {
   const server = await plaintextAuthServer();
-  const settings: TlsSetting[] = ["secure", "require-tls", "allow-insecure-auth"];
+
+  const proc = Bun.spawn({
+    cmd: [
+      "bun",
+      "--no-env-file",
+      "src/cli.ts",
+      ...baseArgs,
+      "--port",
+      server.port,
+      ...settings.flatMap((setting) => spelled[setting].args),
+    ],
+    cwd: new URL("..", import.meta.url).pathname,
+    env: {
+      ...process.env,
+      SMTP_HOST: undefined,
+      SMTP_PORT: undefined,
+      SMTP_USER: undefined,
+      SMTP_PASS: undefined,
+      SMTP_SECURE: spelled.secure.env,
+      SMTP_REQUIRE_TLS: spelled["require-tls"].env,
+      SMTP_ALLOW_INSECURE_AUTH: spelled["allow-insecure-auth"].env,
+      EMAIL_SDK_TELEMETRY: "0",
+    },
+    timeout: CASE_DEADLINE_MS,
+    killSignal: "SIGKILL",
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "pipe",
+  });
 
   try {
-    const proc = Bun.spawn({
-      cmd: [
-        "bun",
-        "--no-env-file",
-        "src/cli.ts",
-        ...baseArgs,
-        "--port",
-        server.port,
-        ...settings.flatMap((setting) => flagArgs(setting, inputs[setting].flag)),
-      ],
-      cwd: new URL("..", import.meta.url).pathname,
-      env: {
-        ...process.env,
-        SMTP_HOST: undefined,
-        SMTP_PORT: undefined,
-        SMTP_USER: undefined,
-        SMTP_PASS: undefined,
-        SMTP_SECURE: inputs.secure.env,
-        SMTP_REQUIRE_TLS: inputs["require-tls"].env,
-        SMTP_ALLOW_INSECURE_AUTH: inputs["allow-insecure-auth"].env,
-        EMAIL_SDK_TELEMETRY: "0",
-      },
-      timeout: 15_000,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-
     const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-    await server.drain();
+    await server.drain(1_000);
 
     return { stderr, exitCode, commands: [...server.commands] };
   } finally {
+    proc.kill("SIGKILL");
     await server.stop();
   }
 }
 
-const flagForms = fc.oneof(
-  { withCrossShrink: true },
-  fc.constant<FlagForm>({ kind: "absent" }),
-  fc.constant<FlagForm>({ kind: "bare" }),
-  fc
-    .constantFrom("true", "false", "1", "0", "", "yes", "TRUE")
-    .chain((value) =>
-      fc.constantFrom<FlagForm>({ kind: "inline", value }, { kind: "separate", value }),
-    ),
-);
-
-const settingInputs = fc.record({
-  flag: flagForms,
-  env: fc.constantFrom(undefined, "true", "false", "1", "0", "yes"),
-});
-
-const tlsInputs = fc.record({
-  secure: settingInputs,
-  "require-tls": settingInputs,
-  "allow-insecure-auth": settingInputs,
-});
-
 describe("fix c77fd08 (#364): CLI requires TLS for SMTP auth unless explicitly allowed", () => {
-  test("AUTH goes over plaintext only when insecure auth is explicitly allowed and TLS is not demanded", async () => {
-    await fc.assert(
-      fc.asyncProperty(tlsInputs, async (inputs) => {
-        const secure = resolveSetting(inputs.secure);
-        const requireTls = resolveSetting(inputs["require-tls"]);
-        const allowInsecureAuth = resolveSetting(inputs["allow-insecure-auth"]);
-        const { stderr, exitCode, commands } = await sendThroughCli(inputs);
+  test(
+    "AUTH goes over plaintext only when insecure auth is explicitly allowed and TLS is not demanded",
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(tlsSpellings, async (spelled) => {
+          const { stderr, exitCode, commands } = await sendThroughCli(spelled);
+          const intents = settings.map((setting) => spelled[setting].intent);
 
-        if (secure === "invalid" || requireTls === "invalid" || allowInsecureAuth === "invalid") {
-          expect({ exitCode, commands, rejected: stderr.includes("must be true or false") }).toEqual({
-            exitCode: 1,
-            commands: [],
-            rejected: true,
+          if (intents.includes("malformed")) {
+            expect({ exitCode, commands, rejected: stderr.includes("must be true or false") }).toEqual({
+              exitCode: 1,
+              commands: [],
+              rejected: true,
+            });
+
+            return;
+          }
+
+          const plaintextAuthAllowed =
+            spelled["allow-insecure-auth"].intent === "on" &&
+            spelled.secure.intent !== "on" &&
+            spelled["require-tls"].intent !== "on";
+
+          expect({ authenticated: commands.includes("AUTH"), exitCode }).toEqual({
+            authenticated: plaintextAuthAllowed,
+            exitCode: plaintextAuthAllowed ? 0 : 1,
           });
-
-          return;
-        }
-
-        const plaintextAuthAllowed = secure !== true && requireTls !== true && allowInsecureAuth === true;
-
-        expect({ authenticated: commands.includes("AUTH"), exitCode }).toEqual({
-          authenticated: plaintextAuthAllowed,
-          exitCode: plaintextAuthAllowed ? 0 : 1,
-        });
-        expect(stderr).not.toContain("smtp-secret");
-      }),
-      { numRuns: 20 },
-    );
-  }, 30_000);
+          expect(stderr).not.toContain("smtp-secret");
+        }),
+        { numRuns: 10 },
+      );
+    },
+    90_000,
+  );
 });

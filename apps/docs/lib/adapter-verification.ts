@@ -41,6 +41,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.field-support.test.ts",
     "adapters.http-delivery.test.ts",
     "adapters.json-providers.test.ts",
+    "cloudflare.property.test.ts",
     "cloudflare.workers-bundle.test.ts",
   ],
   iterable: [
@@ -53,12 +54,14 @@ export const CONTRACT_TEST_FILES = {
     "adapters.field-support.test.ts",
     "adapters.http-delivery.test.ts",
     "adapters.jetemail-primitive-lettermint-lettr.test.ts",
+    "idempotency-key.property.test.ts",
   ],
   lettermint: [
     "adapters.field-support.test.ts",
     "adapters.http-delivery.test.ts",
     "adapters.jetemail-primitive-lettermint-lettr.test.ts",
     "adapters.json-providers.test.ts",
+    "core.fallback-delivery.property.test.ts",
   ],
   lettr: [
     "adapters.field-support.test.ts",
@@ -96,6 +99,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.native.test.ts",
     "adapters.scheduling.test.ts",
     "adapters.unosend-ses-mailgun.test.ts",
+    "core.fallback-delivery.property.test.ts",
     "core.telemetry-volume.test.ts",
   ],
   mailpace: [
@@ -116,6 +120,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.field-support.test.ts",
     "adapters.http-delivery.test.ts",
     "adapters.json-providers.test.ts",
+    "provider-request-bodies.property.test.ts",
   ],
   postmark: [
     "adapters.field-support.test.ts",
@@ -123,6 +128,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.native.test.ts",
     "adapters.resend-postmark-sendgrid.test.ts",
     "adapters.scheduling.test.ts",
+    "core.fallback-delivery.property.test.ts",
     "core.telemetry-volume.test.ts",
   ],
   primitive: [
@@ -136,8 +142,10 @@ export const CONTRACT_TEST_FILES = {
     "adapters.native.test.ts",
     "adapters.resend-postmark-sendgrid.test.ts",
     "adapters.scheduling.test.ts",
+    "core.fallback-delivery.property.test.ts",
     "core.fallback-delivery.test.ts",
     "core.telemetry-volume.test.ts",
+    "idempotency-key.property.test.ts",
     "plugins-defaults.test.ts",
   ],
   scaleway: [
@@ -145,6 +153,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.field-support.test.ts",
     "adapters.http-delivery.test.ts",
     "adapters.json-providers.test.ts",
+    "provider-request-bodies.property.test.ts",
   ],
   sendgrid: [
     "adapters.credential-rotation.test.ts",
@@ -153,6 +162,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.native.test.ts",
     "adapters.resend-postmark-sendgrid.test.ts",
     "adapters.scheduling.test.ts",
+    "core.fallback-delivery.property.test.ts",
     "core.fallback-delivery.test.ts",
     "core.idempotency.test.ts",
     "core.telemetry-volume.test.ts",
@@ -173,7 +183,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.scheduling.test.ts",
     "adapters.unosend-ses-mailgun.test.ts",
   ],
-  smtp: ["smtp.test.ts"],
+  smtp: ["smtp.property.test.ts", "smtp.test.ts"],
   graph: [
     "adapters.credential-rotation.test.ts",
     "adapters.http-delivery.test.ts",
@@ -197,6 +207,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.http-delivery.test.ts",
     "adapters.json-providers.test.ts",
     "adapters.sequenzy-iterable-zeptomail.test.ts",
+    "zeptomail.property.test.ts",
   ],
 } as const satisfies Record<AdapterSupportId, readonly string[]>;
 

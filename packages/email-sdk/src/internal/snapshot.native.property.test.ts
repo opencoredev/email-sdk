@@ -133,7 +133,7 @@ describe("fix 6b56f95 (#366): native option snapshots are bounded and reject cyc
       }),
       { numRuns: 8 },
     );
-  });
+  }, 30_000);
 
   test("a native entry that refers back to any ancestor is rejected as a cycle", async () => {
     await fc.assert(

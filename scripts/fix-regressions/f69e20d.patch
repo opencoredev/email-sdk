@@ -1,21 +1,9 @@
 diff --git a/packages/email-sdk/src/cloudflare.ts b/packages/email-sdk/src/cloudflare.ts
-index 0f6ad8d..f3c05cb 100644
+index 0f6ad8d..777f534 100644
 --- a/packages/email-sdk/src/cloudflare.ts
 +++ b/packages/email-sdk/src/cloudflare.ts
-@@ -1,6 +1,6 @@
- import { EmailAdapterError, EmailValidationError } from "./errors.js";
- import { jsonProvider, snapshotMessageForSend } from "./http.js";
--import { causeString, isJsonString, jsonArray, jsonField, jsonString } from "./internal/decode.js";
-+import { isJsonString, jsonArray, jsonField, jsonString } from "./internal/decode.js";
- import type { JsonValue } from "./internal/decode.js";
- import { base64Attachments, commonHeadersObject, emailParts, stringAddresses } from "./payloads.js";
- import type { EmailAddress, EmailAdapter, EmailMessage, OneOrMany } from "./types.js";
-@@ -20,35 +20,27 @@ export type CloudflareSendEmailAddress =
-   | string
-   | {
-       email: string;
--      name: string;
-+      name?: string;
+@@ -23,21 +23,13 @@ export type CloudflareSendEmailAddress =
+       name: string;
      };
  
 -export type CloudflareSendEmailAttachment =
@@ -43,21 +31,6 @@ index 0f6ad8d..f3c05cb 100644
  
  export type CloudflareSendEmailMessage = {
    from: CloudflareSendEmailAddress;
--  to: CloudflareSendEmailAddress | CloudflareSendEmailAddress[];
-+  to: CloudflareSendEmailAddress | readonly CloudflareSendEmailAddress[];
-   subject: string;
-   html?: string;
-   text?: string;
--  cc?: CloudflareSendEmailAddress | CloudflareSendEmailAddress[];
--  bcc?: CloudflareSendEmailAddress | CloudflareSendEmailAddress[];
-+  cc?: CloudflareSendEmailAddress | readonly CloudflareSendEmailAddress[];
-+  bcc?: CloudflareSendEmailAddress | readonly CloudflareSendEmailAddress[];
-   replyTo?: CloudflareSendEmailAddress;
--  attachments?: CloudflareSendEmailAttachment[];
-+  attachments?: readonly CloudflareSendEmailAttachment[];
-   headers?: Record<string, string>;
- };
- 
 @@ -128,22 +120,13 @@ function fromBinding(
          html: message.html,
          text: message.text,
@@ -88,25 +61,3 @@ index 0f6ad8d..f3c05cb 100644
        };
  
        try {
-@@ -170,7 +153,7 @@ function fromBinding(
-         throw new EmailAdapterError(`cloudflare failed: ${errorMessage}`, {
-           adapter: "cloudflare",
-           cause: error,
--          retryable: isRetryableCloudflareBindingError(error),
-+          retryable: false,
-         });
-       }
-     },
-@@ -330,12 +313,6 @@ function assertCloudflareLimits(message: EmailMessage) {
-   assertMaxItems("cloudflare", "recipient", recipients, 50);
- }
- 
--function isRetryableCloudflareBindingError(cause: unknown) {
--  const code = causeString(cause, "code");
--
--  return code !== undefined && ["E_RATE_LIMIT_EXCEEDED", "E_INTERNAL_SERVER_ERROR"].includes(code);
--}
--
- function stringList(value: JsonValue | undefined, key: string) {
-   return jsonArray(value, key).filter(isJsonString);
- }

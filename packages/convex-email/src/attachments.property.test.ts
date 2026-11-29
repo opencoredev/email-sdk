@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import fc from "fast-check";
 
 import {
@@ -122,6 +122,11 @@ function streamOf(chunk: Uint8Array, count: number) {
 
 const mebibyte = new Uint8Array(1024 * 1024);
 
+/** Lets every already-queued promise continuation run, without waiting on any timer. */
+async function settleMicrotasks() {
+  for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+}
+
 describe("fix bcf0306 (#191): remote attachment fetches are hardened", () => {
   test("every redirect hop is revalidated, so a redirect cannot reach an unsafe URL", async () => {
     await fc.assert(
@@ -183,28 +188,46 @@ describe("fix bcf0306 (#191): remote attachment fetches are hardened", () => {
 
   test("a stalled resolver or server is aborted by the fetch timeout", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 25 }), fc.boolean(), async (timeoutMs, stallResolver) => {
-        const stalled = (signal: AbortSignal) =>
-          new Promise<never>((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
-          });
+      fc.asyncProperty(fc.integer({ min: 1, max: 30_000 }), fc.boolean(), async (timeoutMs, stallResolver) => {
+        jest.useFakeTimers();
 
-        const neverSettles = new Promise<never>(() => {});
-        const resolveHost: HostResolver = stallResolver ? async () => await neverSettles : resolveAllPublic;
-        const transport: AttachmentTransport = async ({ signal }) => await stalled(signal);
-        const guard = new Promise<string>((resolve) => setTimeout(() => resolve("still pending"), 300));
+        try {
+          const stalled = (signal: AbortSignal) =>
+            new Promise<never>((_resolve, reject) => {
+              signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+            });
 
-        const outcome = await Promise.race([
-          fetchAttachment("https://slow.example.com/file", "file.bin", { resolveHost, transport, timeoutMs }).then(
-            () => "fetched",
-            (error: Error) => error.message,
-          ),
-          guard,
-        ]);
+          const resolveHost: HostResolver = stallResolver
+            ? async () => await new Promise<never>(() => {})
+            : resolveAllPublic;
 
-        expect(outcome).toContain("timed out");
+          const transport: AttachmentTransport = async ({ signal }) => await stalled(signal);
+          let outcome = "still pending";
+
+          const settled = fetchAttachment("https://slow.example.com/file", "file.bin", {
+            resolveHost,
+            transport,
+            timeoutMs,
+          }).then(
+            () => {
+              outcome = "fetched";
+            },
+            (error: Error) => {
+              outcome = error.message;
+            },
+          );
+
+          await settleMicrotasks();
+          jest.advanceTimersByTime(timeoutMs);
+          await settleMicrotasks();
+
+          expect(outcome).toContain("timed out");
+          await settled;
+        } finally {
+          jest.useRealTimers();
+        }
       }),
-      { numRuns: 20, endOnFailure: true },
+      { numRuns: 20 },
     );
   });
 });
