@@ -149,7 +149,7 @@ Put the send in a function, then call it from a route handler that checks the ca
 
 1. Create the client once in `email.ts`, as above, so every request reuses it.
 2. Write the send as a function that takes the client, so tests can pass a different one.
-3. Add a `POST` route that checks an API token and the recipient, then awaits the send and returns the email id.
+3. Add a `POST` route that checks an API token in constant time and validates the recipient, then awaits the send and returns the email id.
 
 ```ts title="welcome.ts"
 import type { EmailClient } from "@opencoredev/email-sdk";
@@ -165,11 +165,18 @@ export async function sendWelcome(email: EmailClient, to: string) {
 ```
 
 ```ts title="server.ts"
+import { timingSafeEqual } from "node:crypto";
 import { email } from "./email";
 import { sendWelcome } from "./welcome";
 
 const token = Bun.env.INTERNAL_API_TOKEN;
 if (!token) throw new Error("Set INTERNAL_API_TOKEN before starting the server");
+const expected = Buffer.from(`Bearer ${token}`);
+
+function isAuthorized(request: Request) {
+  const given = Buffer.from(request.headers.get("authorization") ?? "");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
 
 Bun.serve({
   hostname: "127.0.0.1",
@@ -177,7 +184,7 @@ Bun.serve({
   routes: {
     "/api/welcome": {
       POST: async (request) => {
-        if (request.headers.get("authorization") !== `Bearer ${token}`) {
+        if (!isAuthorized(request)) {
           return new Response("Unauthorized", { status: 401 });
         }
         let body: unknown;
