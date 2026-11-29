@@ -70,11 +70,11 @@ console.log(info.messageId);
 bun send-smtp.ts
 ```
 
-Port 587 with `secure: false` connects in plain text and upgrades with STARTTLS, and `requireTLS: true` makes Nodemailer refuse to send the password if the upgrade fails. Use port 465 with `secure: true` for TLS from the first byte. Bun runs top-level `await` in any file, so the script needs no wrapper function. A local Mailpit inbox has no TLS and no login by default, so point a test run at it without `auth` and with `requireTLS: false`. Our test started Mailpit with `--smtp-auth-accept-any --smtp-auth-allow-insecure` so the same authenticated code could run against it.
+Port 587 with `secure: false` connects in plain text and upgrades with STARTTLS, and `requireTLS: true` makes Nodemailer refuse to send the password if the upgrade fails. Use port 465 with `secure: true` for TLS from the first byte. Bun runs top-level `await` in this TypeScript file, so the script needs no wrapper function. A local Mailpit inbox has no TLS and no login by default, so point a test run at it without `auth` and with `requireTLS: false`. Our test ran this script against Mailpit started with `--smtp-auth-accept-any --smtp-auth-allow-insecure`, with `requireTLS: false` and dummy credentials. Never turn off `requireTLS` for a real SMTP server.
 
 ## Send email with a provider API and fetch
 
-Most email providers take a JSON `POST`, and Bun's `fetch` sends it with no package at all. This example uses the Resend API. SendGrid, Postmark and Mailgun use other URLs, auth headers and field names, Mailgun takes form data instead of JSON, and each returns a different response body, so check the provider's API reference before you port it.
+Most email providers take a JSON `POST`, and Bun's `fetch` sends it with no package at all. This example uses the Resend API. Other providers change the URL and the field names, and some change more: Mailgun takes form data instead of JSON, and SendGrid answers a successful send with an empty body and puts the message id in the `X-Message-Id` header. The [SendGrid](/blog/sendgrid-api-nodejs-typescript) and [Mailgun](/blog/mailgun-api-nodejs-typescript) guides show those requests.
 
 ```ts title="send-fetch.ts"
 const response = await fetch("https://api.resend.com/emails", {
@@ -168,16 +168,25 @@ export async function sendWelcome(email: EmailClient, to: string) {
 import { email } from "./email";
 import { sendWelcome } from "./welcome";
 
+const token = Bun.env.INTERNAL_API_TOKEN;
+if (!token) throw new Error("Set INTERNAL_API_TOKEN before starting the server");
+
 Bun.serve({
   hostname: "127.0.0.1",
   port: 3000,
   routes: {
     "/api/welcome": {
       POST: async (request) => {
-        if (request.headers.get("authorization") !== `Bearer ${Bun.env.INTERNAL_API_TOKEN}`) {
+        if (request.headers.get("authorization") !== `Bearer ${token}`) {
           return new Response("Unauthorized", { status: 401 });
         }
-        const { to } = (await request.json()) as { to?: unknown };
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return new Response("Invalid JSON", { status: 400 });
+        }
+        const to = typeof body === "object" && body !== null && "to" in body ? body.to : undefined;
         if (typeof to !== "string" || !/^[^@\s]+@[^@\s]+$/.test(to)) {
           return new Response("Invalid recipient", { status: 400 });
         }
@@ -189,8 +198,16 @@ Bun.serve({
 });
 ```
 
+Generate a token, export it, and start the server:
+
 ```bash
+export INTERNAL_API_TOKEN="$(openssl rand -hex 32)"
 bun server.ts
+```
+
+Then, in a second terminal with the same `INTERNAL_API_TOKEN` exported:
+
+```bash
 curl -X POST localhost:3000/api/welcome \
   -H "authorization: Bearer $INTERNAL_API_TOKEN" \
   -H "content-type: application/json" \

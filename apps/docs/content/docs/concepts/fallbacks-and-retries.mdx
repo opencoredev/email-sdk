@@ -6,7 +6,7 @@ sidebar:
 lastModified: 2026-11-29
 ---
 
-To add email fallback between two providers in Node.js, register both adapters on one Email SDK client, name the primary in `defaultAdapter`, and list the backup in `fallback.adapters`. Retries always stay on the current provider; fallback starts only after that provider's last attempt fails. Since 3.1.0, fallback continues by default only when the SDK can prove the first provider did not accept the message: a definite rejection such as a 401 or 422 moves on to the backup, while a timeout or a 5xx stops, because it could mean the email was already sent. If an earlier retry of the same send timed out or got a 5xx, a later 401 or 422 still stops the route.
+To add email fallback between two providers in Node.js, register both adapters on one Email SDK client, name the primary in `defaultAdapter`, and list the backup in `fallback.adapters`. Retries always stay on the current provider; fallback starts only after that provider's last attempt fails. By default fallback continues only when the SDK can prove the first provider did not accept the message. Since 3.1.0 the HTTP adapters count a definite rejection such as a 401 or 422 as that proof, so it moves on to the backup, while a timeout or a 5xx stops (apart from the few adapter exceptions below), because it could mean the email was already sent. If any attempt of the same send timed out or got a 5xx, a later 401 or 422 still stops the route.
 
 ## Fall back from Resend to Postmark
 
