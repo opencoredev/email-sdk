@@ -318,6 +318,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.3",
     "ai": "^7.0.183",
+    "fast-check": "4.11.0",
     "postal-mime": "4.2.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

@@ -1,0 +1,12 @@
+diff --git a/apps/docs/lib/vercel-config-patch.ts b/apps/docs/lib/vercel-config-patch.ts
+index af4b9de..5f26e36 100644
+--- a/apps/docs/lib/vercel-config-patch.ts
++++ b/apps/docs/lib/vercel-config-patch.ts
+@@ -184,7 +184,6 @@ export function patchVercelRoutes({
+   const existingSignatures = new Set(syncedRoutes.map((route) => routeSignature(route)));
+ 
+   const missingSiteRoutes = [
+-    ...headerRoutes,
+     markdownContentTypeRoute,
+     ...(syncedRoutes.some(isHomeLinkRoute)
+       ? []

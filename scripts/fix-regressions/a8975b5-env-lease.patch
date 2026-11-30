@@ -1,0 +1,21 @@
+diff --git a/packages/convex-email/src/node/worker.ts b/packages/convex-email/src/node/worker.ts
+index 058e884..78d4178 100644
+--- a/packages/convex-email/src/node/worker.ts
++++ b/packages/convex-email/src/node/worker.ts
+@@ -29,6 +29,7 @@ export type ProcessEmailOptions = {
+ export async function processEmail(options: ProcessEmailOptions) {
+   const { ctx, component, emailId } = options;
+   const lib = component.lib;
++  const env = options.env ? { ...process.env, ...options.env() } : undefined;
+   const email = await ctx.runMutation(lib.markProcessing, { emailId });
+ 
+   if (!email) {
+@@ -55,7 +56,7 @@ export async function processEmail(options: ProcessEmailOptions) {
+       defaultAdapter: adapter,
+       fallbackAdapters,
+       telemetry: options.telemetry,
+-      env: options.env ? { ...process.env, ...options.env() } : undefined,
++      env,
+       async recordAttempt(event) {
+         const recorded = await ctx.runMutation(lib.recordProviderAttempt, {
+           emailId,

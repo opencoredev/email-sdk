@@ -1,0 +1,27 @@
+diff --git a/packages/email-sdk/src/utils.ts b/packages/email-sdk/src/utils.ts
+index 09c598e..0708d17 100644
+--- a/packages/email-sdk/src/utils.ts
++++ b/packages/email-sdk/src/utils.ts
+@@ -4,7 +4,6 @@ import {
+   EmailSdkError,
+   EmailValidationError,
+ } from "./errors.js";
+-import { mailboxAddress } from "./internal/address.js";
+ import { readAttachmentFile } from "./internal/attachment-file.js";
+ import { base64ToBytes, bytesToBase64, utf8ToBytes } from "./internal/bytes.js";
+ import {
+@@ -201,7 +200,13 @@ export function formatAddresses(addresses: OneOrMany<EmailAddress> | undefined):
+ }
+ 
+ export function emailAddressOf(address: EmailAddress): string {
+-  return mailboxAddress(address);
++  if (!isStringMember(address)) {
++    return address.email;
++  }
++
++  const match = address.match(/<([^>]+)>/);
++
++  return (match?.[1] ?? address).trim();
+ }
+ 
+ /**

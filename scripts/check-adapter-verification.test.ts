@@ -56,11 +56,13 @@ test("contract test membership in the docs table matches packages/email-sdk/src 
     "adapters.native.test.ts",
     "adapters.resend-postmark-sendgrid.test.ts",
     "adapters.scheduling.test.ts",
+    "core.fallback-delivery.property.test.ts",
     "core.fallback-delivery.test.ts",
     "core.telemetry-volume.test.ts",
+    "idempotency-key.property.test.ts",
     "plugins-defaults.test.ts",
   ]);
-  expect(onDisk.get("smtp")).toEqual(["smtp.test.ts"]);
+  expect(onDisk.get("smtp")).toEqual(["smtp.property.test.ts", "smtp.test.ts"]);
   expect(onDisk.get("brevo")).toEqual([
     "adapters.credential-rotation.test.ts",
     "adapters.field-support.test.ts",

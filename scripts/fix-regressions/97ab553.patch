@@ -1,0 +1,46 @@
+diff --git a/packages/email-sdk/src/jetemail.ts b/packages/email-sdk/src/jetemail.ts
+index d4b8be4..eedbe8b 100644
+--- a/packages/email-sdk/src/jetemail.ts
++++ b/packages/email-sdk/src/jetemail.ts
+@@ -57,15 +57,12 @@ export function jetemail(
+       validateBuiltInAdapter("jetemail", message, jetemailRules);
+ 
+       // Read per send so a rotated apiKey or edited headers apply to the next request.
+-      const headers = new Headers({
++      const headers = {
+         Authorization: `Bearer ${options.apiKey}`,
+         "Content-Type": "application/json",
++        ...(context.idempotencyKey ? { "Idempotency-Key": context.idempotencyKey } : {}),
+         ...options.headers,
+-      });
+-
+-      if (context.idempotencyKey) {
+-        headers.set("Idempotency-Key", context.idempotencyKey);
+-      }
++      };
+ 
+       const response = await fetcher(`${baseUrl}/email`, {
+         method: "POST",
+diff --git a/packages/email-sdk/src/resend.ts b/packages/email-sdk/src/resend.ts
+index cf4db5c..552bbc6 100644
+--- a/packages/email-sdk/src/resend.ts
++++ b/packages/email-sdk/src/resend.ts
+@@ -66,15 +66,12 @@ export function resend(
+     raw: { baseUrl },
+     async send(message, context) {
+       // Read per send so a rotated apiKey or edited headers apply to the next request.
+-      const headers = new Headers({
++      const headers = {
+         Authorization: `Bearer ${options.apiKey}`,
+         "Content-Type": "application/json",
++        ...(context.idempotencyKey ? { "Idempotency-Key": context.idempotencyKey } : {}),
+         ...options.headers,
+-      });
+-
+-      if (context.idempotencyKey) {
+-        headers.set("Idempotency-Key", context.idempotencyKey);
+-      }
++      };
+ 
+       const safeMessage = snapshotMessageForSend(message);
+       validateBuiltInAdapter("resend", safeMessage);

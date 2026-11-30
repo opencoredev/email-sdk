@@ -1,0 +1,22 @@
+diff --git a/packages/email-sdk/src/smtp.ts b/packages/email-sdk/src/smtp.ts
+index 37d6d17..307336f 100644
+--- a/packages/email-sdk/src/smtp.ts
++++ b/packages/email-sdk/src/smtp.ts
+@@ -6,7 +6,6 @@ import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
+ import { EmailAbortError, EmailAdapterError, EmailValidationError } from "./errors.js";
+ import { snapshotMessageForSend } from "./http.js";
+ import { isStringMember } from "./internal/decode.js";
+-import { isRetryableSmtpError, smtpDeliveryState } from "./smtp-errors.js";
+ import type { EmailAdapter, EmailAttachment, EmailMessage } from "./types.js";
+ import {
+   BUILT_IN_ADAPTER_CAPABILITIES,
+@@ -137,8 +136,7 @@ export function smtp<const Name extends string = "smtp">(
+         if (error instanceof EmailAbortError) throw error;
+         throw new EmailAdapterError(error instanceof Error ? error.message : "SMTP send failed.", {
+           adapter: name,
+-          retryable: isRetryableSmtpError(error),
+-          delivery: smtpDeliveryState(error),
++          retryable: true,
+           cause: error,
+         });
+       } finally {

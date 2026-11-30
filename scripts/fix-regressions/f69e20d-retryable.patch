@@ -1,0 +1,34 @@
+diff --git a/packages/email-sdk/src/cloudflare.ts b/packages/email-sdk/src/cloudflare.ts
+index 0f6ad8d..32c358e 100644
+--- a/packages/email-sdk/src/cloudflare.ts
++++ b/packages/email-sdk/src/cloudflare.ts
+@@ -1,6 +1,6 @@
+ import { EmailAdapterError, EmailValidationError } from "./errors.js";
+ import { jsonProvider, snapshotMessageForSend } from "./http.js";
+-import { causeString, isJsonString, jsonArray, jsonField, jsonString } from "./internal/decode.js";
++import { isJsonString, jsonArray, jsonField, jsonString } from "./internal/decode.js";
+ import type { JsonValue } from "./internal/decode.js";
+ import { base64Attachments, commonHeadersObject, emailParts, stringAddresses } from "./payloads.js";
+ import type { EmailAddress, EmailAdapter, EmailMessage, OneOrMany } from "./types.js";
+@@ -170,7 +170,7 @@ function fromBinding(
+         throw new EmailAdapterError(`cloudflare failed: ${errorMessage}`, {
+           adapter: "cloudflare",
+           cause: error,
+-          retryable: isRetryableCloudflareBindingError(error),
++          retryable: false,
+         });
+       }
+     },
+@@ -330,12 +330,6 @@ function assertCloudflareLimits(message: EmailMessage) {
+   assertMaxItems("cloudflare", "recipient", recipients, 50);
+ }
+ 
+-function isRetryableCloudflareBindingError(cause: unknown) {
+-  const code = causeString(cause, "code");
+-
+-  return code !== undefined && ["E_RATE_LIMIT_EXCEEDED", "E_INTERNAL_SERVER_ERROR"].includes(code);
+-}
+-
+ function stringList(value: JsonValue | undefined, key: string) {
+   return jsonArray(value, key).filter(isJsonString);
+ }

@@ -1,0 +1,63 @@
+diff --git a/packages/email-sdk/src/cloudflare.ts b/packages/email-sdk/src/cloudflare.ts
+index 0f6ad8d..777f534 100644
+--- a/packages/email-sdk/src/cloudflare.ts
++++ b/packages/email-sdk/src/cloudflare.ts
+@@ -23,21 +23,13 @@ export type CloudflareSendEmailAddress =
+       name: string;
+     };
+ 
+-export type CloudflareSendEmailAttachment =
+-  | {
+-      content: string | ArrayBuffer | ArrayBufferView;
+-      filename: string;
+-      type: string;
+-      disposition: "inline";
+-      contentId: string;
+-    }
+-  | {
+-      content: string | ArrayBuffer | ArrayBufferView;
+-      filename: string;
+-      type: string;
+-      disposition: "attachment";
+-      contentId?: undefined;
+-    };
++export type CloudflareSendEmailAttachment = {
++  content: string;
++  filename: string;
++  type: string;
++  disposition: "attachment" | "inline";
++  contentId?: string;
++};
+ 
+ export type CloudflareSendEmailMessage = {
+   from: CloudflareSendEmailAddress;
+@@ -128,22 +120,13 @@ function fromBinding(
+         html: message.html,
+         text: message.text,
+         headers: commonHeadersObject(message),
+-        attachments: attachments?.map((attachment) =>
+-          attachment.contentId
+-            ? {
+-                content: attachment.content!,
+-                filename: attachment.filename,
+-                type: attachment.contentType ?? "application/octet-stream",
+-                disposition: "inline" as const,
+-                contentId: attachment.contentId,
+-              }
+-            : {
+-                content: attachment.content!,
+-                filename: attachment.filename,
+-                type: attachment.contentType ?? "application/octet-stream",
+-                disposition: "attachment" as const,
+-              },
+-        ),
++        attachments: attachments?.map((attachment) => ({
++          content: attachment.content!,
++          filename: attachment.filename,
++          type: attachment.contentType ?? "application/octet-stream",
++          disposition: attachment.disposition ?? "attachment",
++          contentId: attachment.contentId,
++        })),
+       };
+ 
+       try {

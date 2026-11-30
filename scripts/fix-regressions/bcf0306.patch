@@ -1,0 +1,13 @@
+diff --git a/packages/convex-email/src/node/attachments.ts b/packages/convex-email/src/node/attachments.ts
+index d4048b8..0953167 100644
+--- a/packages/convex-email/src/node/attachments.ts
++++ b/packages/convex-email/src/node/attachments.ts
+@@ -343,7 +343,7 @@ function safeRedirectTarget(location: string, base: URL, filename: string) {
+     throw new Error(`Attachment "${filename}" redirect has an invalid URL.`);
+   }
+ 
+-  return safeAttachmentUrl(target.toString(), filename);
++  return target;
+ }
+ 
+ async function readAttachmentBody(response: Response, filename: string): Promise<ArrayBuffer> {

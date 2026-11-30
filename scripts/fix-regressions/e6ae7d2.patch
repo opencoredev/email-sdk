@@ -1,0 +1,12 @@
+diff --git a/apps/docs/lib/vercel-config-patch.ts b/apps/docs/lib/vercel-config-patch.ts
+index af4b9de..aba53d4 100644
+--- a/apps/docs/lib/vercel-config-patch.ts
++++ b/apps/docs/lib/vercel-config-patch.ts
+@@ -189,7 +189,6 @@ export function patchVercelRoutes({
+     ...(syncedRoutes.some(isHomeLinkRoute)
+       ? []
+       : [{ src: "^/$", headers: { Link: homeLinkMerged }, continue: true }]),
+-    ...archivedIndexMdRedirects,
+     agentModeRoute,
+   ].filter((route) => !existingSignatures.has(routeSignature(route)));
+ 

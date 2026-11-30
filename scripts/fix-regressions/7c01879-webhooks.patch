@@ -1,0 +1,17 @@
+diff --git a/packages/convex-email/src/client/index.ts b/packages/convex-email/src/client/index.ts
+index 24e917d..cc0501a 100644
+--- a/packages/convex-email/src/client/index.ts
++++ b/packages/convex-email/src/client/index.ts
+@@ -358,12 +358,6 @@ export class ConvexEmail {
+     const providers = options.providers ?? ["resend"];
+     const verify = options.verify;
+ 
+-    if (!verify && options.unsafeAllowUnverifiedWebhooks !== true) {
+-      throw new Error(
+-        "registerRoutes() requires a webhook verifier. Pass verify: verifyByProvider({ resend: resendWebhookVerifier({ secret }) }), or set unsafeAllowUnverifiedWebhooks: true for local development only.",
+-      );
+-    }
+-
+     if (!verify) {
+       console.warn(
+         `convex-email: webhook routes under ${pathPrefix}/webhooks accept unverified requests. Do not deploy this configuration.`,
