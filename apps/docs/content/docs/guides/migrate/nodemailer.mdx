@@ -1,6 +1,6 @@
 ---
 title: Migrate from Nodemailer
-description: "Email SDK (@opencoredev/email-sdk) vs Nodemailer: keep SMTP through Nodemailer, add 27 provider APIs and fallback behind one typed send(), without rewriting sends."
+description: "Email SDK vs Nodemailer: migrate to a typed send() API, keep your SMTP setup, and add provider fallback when you need it."
 seo:
   title: "Email SDK vs Nodemailer: Migrate and Keep SMTP"
 lastModified: 2026-11-30
@@ -11,10 +11,10 @@ If you want a Nodemailer alternative with TypeScript types and provider APIs, yo
 |                              | Nodemailer                                          | Email SDK                                                  |
 | ---------------------------- | --------------------------------------------------- | ---------------------------------------------------------- |
 | SMTP                         | Yes                                                 | Yes, through Nodemailer                                    |
-| Provider HTTP APIs           | Through its SES transport or third-party transports | 27 typed adapters                                          |
+| Provider HTTP APIs           | Through its [SES transport](https://nodemailer.com/transports/ses) or third-party transports | 26 typed adapters in 3.1.0                                 |
 | TypeScript types             | Built in since v10 (`@types/nodemailer` before)     | Built in                                                   |
-| Fallback to another provider | Write it yourself                                   | `fallback` option, with duplicate protection on by default |
-| Tests without sending        | Ethereal or a stream transport                      | `memoryAdapter()`                                          |
+| Fallback to another provider | Write it yourself                                   | `fallback` option; stops on unknown delivery by default     |
+| Tests without sending        | Ethereal or a [stream transport](https://nodemailer.com/transports/stream) | `memoryAdapter()`                                          |
 
 Email SDK's SMTP transport handles address fields, text/HTML bodies, headers, TLS upgrade, SMTP auth, RFC-safe subjects, transfer encoding, and MIME attachments.
 
@@ -82,7 +82,7 @@ npx --package @opencoredev/email-sdk email-sdk send \
 
 ### Is Email SDK a provider's SDK, like the `resend` package?
 
-No. Email SDK is the npm package `@opencoredev/email-sdk`, an MIT-licensed library that isn't tied to one provider. It sends over SMTP through Nodemailer and over 27 provider HTTP APIs, including Resend, Postmark and Amazon SES, behind one `email.send()` call, with optional fallback between them. The `resend` package is Resend's own client for Resend's API only. Installing `@opencoredev/email-sdk` also installs Nodemailer, so you don't add it yourself.
+No. Email SDK is the npm package `@opencoredev/email-sdk`, an MIT-licensed library that isn't tied to one provider. It sends over SMTP through Nodemailer and over the [provider HTTP APIs it has adapters for](/docs/adapters), including Resend, Postmark and Amazon SES, behind one `email.send()` call, with optional fallback between them. The [`resend` package](https://github.com/resend/resend-node) is Resend's own client for Resend's API only. Installing `@opencoredev/email-sdk` also installs Nodemailer, so you don't add it yourself.
 
 ### Does Email SDK replace Nodemailer?
 

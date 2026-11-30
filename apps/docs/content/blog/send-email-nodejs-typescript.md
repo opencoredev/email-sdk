@@ -8,7 +8,7 @@ search:
   tags: ["Node.js", "TypeScript", "Nodemailer"]
 ---
 
-There are three ways to send email from Node.js: over SMTP with [Nodemailer](https://nodemailer.com), with an email provider's HTTP API through `fetch` or the provider's SDK, or through a provider-neutral library that wraps both. SMTP works with any mail server. An HTTP API is faster to set up and gives you provider features such as idempotency keys and webhooks. A provider-neutral library keeps your send code the same when you switch providers or add a fallback.
+There are three ways to send email from Node.js: over SMTP with [Nodemailer](https://nodemailer.com), with an email provider's HTTP API through `fetch` or the provider's SDK, or through a provider-neutral library that wraps both. SMTP works with any mail server. An HTTP API needs only an API key and gives you provider features such as idempotency keys and webhooks. A provider-neutral library keeps your send code the same when you switch providers or add a fallback.
 
 This guide shows working TypeScript for each, then how to test email code without sending real messages. Every sample was typechecked against `@opencoredev/email-sdk` 3.1.0 and Nodemailer 10.6 on November 30, 2026, and the HTTP and Email SDK samples ran with `bun test` against a stubbed network. No real email was sent.
 
@@ -16,9 +16,9 @@ This guide shows working TypeScript for each, then how to test email code withou
 
 Verify your domain, keep the credentials on the server, and send through one client you create once.
 
-1. Verify your sending domain with your email provider and publish the SPF, DKIM and DMARC records it gives you.
+1. Verify your sending domain with your email provider and publish the DNS records it asks for, usually SPF and DKIM, then set a DMARC policy for the domain.
 2. Put the API key or SMTP password in an environment variable that only server code reads.
-3. Install a client: `npm install nodemailer` for SMTP, nothing for a provider's HTTP API (Node.js 18+ ships `fetch`), or `npm install @opencoredev/email-sdk` for one client across providers.
+3. Install a client: `npm install nodemailer` for SMTP, nothing for a provider's HTTP API (Node.js 18+ ships `fetch`), or `npm install @opencoredev/email-sdk` (Node.js 20+ or Bun 1.1+) for one client across providers.
 4. Create the transport or client once and reuse it for every send.
 5. Send a message with `from`, `to`, `subject`, a plain text part and optional HTML, plus an idempotency key where the provider supports one.
 6. Run the send code in tests against a transport or adapter that records messages instead of sending them.
@@ -29,7 +29,7 @@ Verify your domain, keep the credentials on the server, and send through one cli
 | --------------------- | ------------------------------ | --------------------- | ---------------------------------------- |
 | Works with            | Any SMTP server                | One provider          | 26 provider APIs plus SMTP (3.1.0)       |
 | Setup                 | Host, port, username, password | API key               | API key or SMTP settings                 |
-| Idempotent retries    | No                             | Depends on provider   | Uses the provider's key where it has one |
+| Idempotent retries    | No standard key; some providers accept one | Depends on provider   | Uses the provider's key where it has one |
 | Switching providers   | Change SMTP settings           | Rewrite the send code | Change the adapter                       |
 | Fallback provider     | Write it yourself              | Write it yourself     | Built in, opt-in                         |
 | Tests without sending | Nodemailer's test transports   | Mock `fetch`          | `memoryAdapter`                          |
@@ -38,11 +38,10 @@ Whichever you pick, send from the server. An API key or SMTP password in a brows
 
 ## Option 1: SMTP with Nodemailer
 
-Nodemailer is the standard SMTP client for Node.js. Install it with its types:
+Nodemailer is the standard SMTP client for Node.js. Version 10 ships its own TypeScript types, so don't add `@types/nodemailer`:
 
 ```bash
 npm install nodemailer
-npm install --save-dev @types/nodemailer
 ```
 
 Create one transport and reuse it. Port 587 with `secure: false` connects in plain text and upgrades with STARTTLS. Use port 465 with `secure: true` for TLS from the first byte.
@@ -73,7 +72,7 @@ const info = await transporter.sendMail({
 console.log("Sent", info.messageId);
 ```
 
-SMTP is the right choice for a self-hosted mail server, a mailbox provider, or a provider whose SMTP relay you already use. The trade-offs: each send holds a connection open for several round trips, a timeout leaves you unsure whether the server accepted the message, and there's no idempotency key to make a retry safe. [Nodemailer's SMTP docs](https://nodemailer.com/smtp) cover pooling, OAuth2 and DKIM signing.
+SMTP is the right choice for a self-hosted mail server, a mailbox provider, or a provider whose SMTP relay you already use. The trade-offs: each send holds a connection open for several round trips, a timeout leaves you unsure whether the server accepted the message, and SMTP has no standard idempotency key to make a retry safe (a few providers accept one as a header, such as [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys)). [Nodemailer's SMTP docs](https://nodemailer.com/smtp) cover pooling, OAuth2 and DKIM signing.
 
 ## Option 2: a provider's HTTP API
 
