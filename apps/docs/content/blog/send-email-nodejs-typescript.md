@@ -8,7 +8,7 @@ search:
   tags: ["Node.js", "TypeScript", "Nodemailer"]
 ---
 
-There are three ways to send email from Node.js: over SMTP with [Nodemailer](https://nodemailer.com), with an email provider's HTTP API through `fetch` or the provider's SDK, or through a provider-neutral library that wraps both. SMTP works with any mail server. An HTTP API needs only an API key and gives you provider features such as idempotency keys and webhooks. A provider-neutral library keeps your send code the same when you switch providers or add a fallback.
+There are three ways to send email from Node.js: over SMTP with [Nodemailer](https://nodemailer.com), with an email provider's HTTP API through `fetch` or the provider's SDK, or through a provider-neutral library that wraps both. SMTP works with any mail server. An HTTP API usually authenticates with an API key (Amazon SES signs requests with AWS credentials instead) and gives you provider features such as idempotency keys and webhooks. A provider-neutral library keeps your send code the same when you switch providers or add a fallback.
 
 This guide shows working TypeScript for each, then how to test email code without sending real messages. Every sample was typechecked against `@opencoredev/email-sdk` 3.1.0 and Nodemailer 10.6 on November 30, 2026, and the HTTP and Email SDK samples ran with `bun test` against a stubbed network. No real email was sent.
 
@@ -18,7 +18,7 @@ Verify your domain, keep the credentials on the server, and send through one cli
 
 1. Verify your sending domain with your email provider and publish the DNS records it asks for, usually SPF and DKIM, then set a DMARC policy for the domain.
 2. Put the API key or SMTP password in an environment variable that only server code reads.
-3. Install a client: `npm install nodemailer` for SMTP, nothing for a provider's HTTP API (Node.js 18+ ships `fetch`), or `npm install @opencoredev/email-sdk` (Node.js 20+ or Bun 1.1+) for one client across providers.
+3. Install a client: `npm install nodemailer` (Nodemailer 10 needs Node.js 20+) for SMTP, nothing for a provider's HTTP API (Node.js 18+ ships `fetch`), or `npm install @opencoredev/email-sdk` (Node.js 20+ or Bun 1.1+) for one client across providers.
 4. Create the transport or client once and reuse it for every send.
 5. Send a message with `from`, `to`, `subject`, a plain text part and optional HTML, plus an idempotency key where the provider supports one.
 6. Run the send code in tests against a transport or adapter that records messages instead of sending them.
@@ -28,7 +28,7 @@ Verify your domain, keep the credentials on the server, and send through one cli
 |                       | SMTP with Nodemailer           | Provider HTTP API     | Email SDK                                |
 | --------------------- | ------------------------------ | --------------------- | ---------------------------------------- |
 | Works with            | Any SMTP server                | One provider          | 26 provider APIs plus SMTP (3.1.0)       |
-| Setup                 | Host, port, username, password | API key               | API key or SMTP settings                 |
+| Setup                 | Host, port, username, password | API key or provider credentials | API key or SMTP settings                 |
 | Idempotent retries    | No standard key; some providers accept one | Depends on provider   | Uses the provider's key where it has one |
 | Switching providers   | Change SMTP settings           | Rewrite the send code | Change the adapter                       |
 | Fallback provider     | Write it yourself              | Write it yourself     | Built in, opt-in                         |
@@ -110,7 +110,7 @@ const { id } = (await response.json()) as { id: string };
 console.log("Sent", id);
 ```
 
-The `Idempotency-Key` header means a retry with the same key within 24 hours can't send the email twice ([Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys)). Each provider names its fields differently, though: Postmark wants `From`, `To` and `HtmlBody`, Mailgun takes multipart form fields, and SES signs requests with AWS Signature Version 4. Code written against one API is a rewrite for the next. The provider guides walk through each API in full: [Resend](/blog/resend-api-nodejs-typescript) and [Mailgun](/blog/mailgun-api-nodejs-typescript).
+The `Idempotency-Key` header means a retry with the same key within 24 hours can't send the email twice ([Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys)). Each provider names its fields differently, though: [Postmark](https://postmarkapp.com/developer/api/email-api) wants `From`, `To` and `HtmlBody`, [Mailgun](https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages) takes multipart form fields, and [SES](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) signs requests with AWS Signature Version 4. Code written against one API is a rewrite for the next. The provider guides walk through each API in full: [Resend](/blog/resend-api-nodejs-typescript) and [Mailgun](/blog/mailgun-api-nodejs-typescript).
 
 ## Option 3: one client for any provider
 
