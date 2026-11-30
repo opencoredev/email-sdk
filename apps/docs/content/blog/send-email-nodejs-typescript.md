@@ -3,20 +3,31 @@ title: "How to Send Email from Node.js and TypeScript"
 description: "Send email from Node.js and TypeScript with SMTP and Nodemailer, a provider's HTTP API and fetch, or one client for any provider, and test it without sending."
 type: blog
 date: 2026-10-30
-lastModified: 2026-11-09
+lastModified: 2026-11-30
 search:
   tags: ["Node.js", "TypeScript", "Nodemailer"]
 ---
 
 There are three ways to send email from Node.js: over SMTP with [Nodemailer](https://nodemailer.com), with an email provider's HTTP API through `fetch` or the provider's SDK, or through a provider-neutral library that wraps both. SMTP works with any mail server. An HTTP API is faster to set up and gives you provider features such as idempotency keys and webhooks. A provider-neutral library keeps your send code the same when you switch providers or add a fallback.
 
-This guide shows working TypeScript for each, then how to test email code without sending real messages. Every sample was typechecked against `@opencoredev/email-sdk` 3.0.1 and Nodemailer 10.3, and the HTTP and Email SDK samples ran with `bun test` against a stubbed network. No real email was sent.
+This guide shows working TypeScript for each, then how to test email code without sending real messages. Every sample was typechecked against `@opencoredev/email-sdk` 3.1.0 and Nodemailer 10.6 on November 30, 2026, and the HTTP and Email SDK samples ran with `bun test` against a stubbed network. No real email was sent.
+
+## How do I send email from Node.js?
+
+Verify your domain, keep the credentials on the server, and send through one client you create once.
+
+1. Verify your sending domain with your email provider and publish the SPF, DKIM and DMARC records it gives you.
+2. Put the API key or SMTP password in an environment variable that only server code reads.
+3. Install a client: `npm install nodemailer` for SMTP, nothing for a provider's HTTP API (Node.js 18+ ships `fetch`), or `npm install @opencoredev/email-sdk` for one client across providers.
+4. Create the transport or client once and reuse it for every send.
+5. Send a message with `from`, `to`, `subject`, a plain text part and optional HTML, plus an idempotency key where the provider supports one.
+6. Run the send code in tests against a transport or adapter that records messages instead of sending them.
 
 ## Which approach to pick
 
 |                       | SMTP with Nodemailer           | Provider HTTP API     | Email SDK                                |
 | --------------------- | ------------------------------ | --------------------- | ---------------------------------------- |
-| Works with            | Any SMTP server                | One provider          | 26 provider APIs plus SMTP               |
+| Works with            | Any SMTP server                | One provider          | 26 provider APIs plus SMTP (3.1.0)       |
 | Setup                 | Host, port, username, password | API key               | API key or SMTP settings                 |
 | Idempotent retries    | No                             | Depends on provider   | Uses the provider's key where it has one |
 | Switching providers   | Change SMTP settings           | Rewrite the send code | Change the adapter                       |
