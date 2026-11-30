@@ -116,7 +116,12 @@ const footerGroups: readonly { label: string; links: readonly FooterLink[] }[] =
   ogImage="/og/email-sdk.png"
   ogImageAlt="Email SDK: email for TypeScript apps"
   ogImageSize={{ width: 1200, height: 630 }}
-  page={{ title: "Email SDK: Email for TypeScript apps", description: config.description, route: "/" }}
+  page={{
+    title: "Email SDK: Email for TypeScript apps",
+    description:
+      "Open-source TypeScript library for transactional email: one typed API for SMTP and providers like Resend and SES, with fallback and no-send tests.",
+    route: "/",
+  }}
 >
   <div class="email-landing">
     <div aria-hidden="true" class="landing-grid-rule landing-grid-rule-left"></div>
