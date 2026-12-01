@@ -22,7 +22,7 @@ import {
 } from "./adapter-pricing";
 import { EVIDENCE_KINDS, evidenceState, verificationRows } from "./adapter-verification";
 import { emailExampleCategories, emailExamples, isEmailExampleId } from "./email-example-data";
-import { isUnreleased, providers } from "./providers";
+import { isUnreleased, isUnreleasedAdapter, providers } from "./providers";
 import { siteUrl } from "./shared";
 import { sponsors } from "./sponsors";
 
@@ -161,7 +161,7 @@ function renderFieldSupport() {
 
     const limitsCell = (entry.limits ?? []).join("; ");
 
-    return `| [${entry.label}](${entry.setupHref}) | ${unsupportedCell} | ${limitsCell} |`;
+    return `| [${entry.label}](${entry.setupHref})${isUnreleasedAdapter(entry.id) ? " (unreleased, next release)" : ""} | ${unsupportedCell} | ${limitsCell} |`;
   });
 
   return `\n\n${ADAPTER_SUPPORT_TOTAL_LABEL}. The ordered fields are ${ADAPTER_SUPPORT_FIELDS.map((field) => FIELD_LABELS[field]).join(", ")}.\n\n| Adapter | Unsupported fields | Limits |\n| --- | --- | --- |\n${rows.join("\n")}\n\n`;
@@ -172,7 +172,7 @@ function renderCapabilitySupport() {
 
   const rows = ADAPTER_SUPPORT_ENTRIES.map(
     (entry) =>
-      `| [${entry.label}](${entry.setupHref}) | ${capabilityKeys.map((key) => capabilityValue(entry.capabilities, key)).join(" | ")} |`,
+      `| [${entry.label}](${entry.setupHref})${isUnreleasedAdapter(entry.id) ? " (unreleased, next release)" : ""} | ${capabilityKeys.map((key) => capabilityValue(entry.capabilities, key)).join(" | ")} |`,
   );
 
   return `\n\nDelivery behavior by built-in adapter. Unsupported message fields still fail field validation first.\n\n| Adapter | ${capabilityKeys.map((key) => CAPABILITY_LABELS[key]).join(" | ")} |\n| --- | ${capabilityKeys.map(() => "---").join(" | ")} |\n${rows.join("\n")}\n\n`;

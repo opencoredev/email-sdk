@@ -1,11 +1,11 @@
 ---
 title: Inbound
 description: Types, functions, errors, and provider coverage for @opencoredev/email-sdk/inbound.
-lastModified: 2026-11-29
+lastModified: 2026-12-01
 ---
 
-:::warning[Not on npm yet]
-`@opencoredev/email-sdk/inbound` is not in a published release yet. It ships in the next release after 3.0.1, so `npm install @opencoredev/email-sdk@3.0.1` does not include it.
+:::note
+`@opencoredev/email-sdk/inbound` shipped in 3.1.0. Nightmail inbound support ships in the next release, together with the Nightmail adapter.
 :::
 
 Import everything on this page from `@opencoredev/email-sdk/inbound`. The module uses only `Request`, `Headers`, `Uint8Array`, `TextDecoder`, and Web Crypto, so it runs on Node 20+, Bun, Cloudflare Workers, and Convex. It adds no runtime dependency and is not part of the root entrypoint. For a walkthrough, see [Receive email](/docs/guides/receive-email).
@@ -57,7 +57,7 @@ The body is read before its signature can be checked, so `maxBodyBytes` (default
 | `"mailchimp"`                                | `secret`                                 | `url` (defaults to `request.url`)                                                                                |
 | `"sparkpost"`, `"lettr"`                     | `secret` (webhook token)                 |                                                                                                                  |
 | `"mailersend"`, `"lettermint"`, `"jetemail"` | `secret`                                 |                                                                                                                  |
-| `"nightmail"`                                | `secret` (`whsec_` signing secret)            |                                                                                                                  |
+| `"nightmail"` (next release)                 | `secret` (`whsec_` signing secret)            |                                                                                                                  |
 | `"primitive"`                                | `secret`                                 | `downloadOrigins` for self-hosted download URLs                                                                  |
 | `"mailpace"`                                 | `publicKey`                              |                                                                                                                  |
 | `"brevo"`                                    | `auth`                                   | `apiKey`, `baseUrl`                                                                                              |
@@ -85,7 +85,7 @@ The body is read before its signature can be checked, so `maxBodyBytes` (default
 | Lettermint              | `verifyLettermintInbound`              | `parseLettermintInbound`                     |
 | Primitive               | `verifyPrimitiveInbound`               | `parsePrimitiveInbound`                      |
 | JetEmail                | `verifyJetEmailInbound`                | `parseJetEmailInbound`                       |
-| Nightmail               | `verifyNightmailInbound`               | `parseNightmailInbound`                      |
+| Nightmail (next release) | `verifyNightmailInbound`               | `parseNightmailInbound`                      |
 | Mailtrap                | `verifyMailtrapInbound`                |                                              |
 
 `isMailerSendRouteTest(payload)` and `isMandrillWebhookTest(payload, { url })` detect the providers' setup checks when you verify by hand; answer those with a 200 and do not parse them. `verifySnsMessage` takes the result of `parseSnsMessage(body)`. `parseGraphNotifications` checks `clientState` on every notification, and `graphValidationResponse(url)` answers the subscription handshake. `parseMandrillInbound`, `parseSparkPostInbound`, `parseLettrInbound`, and `parseBrevoInbound` return arrays, because one post can carry several messages.
@@ -121,7 +121,7 @@ Some providers keep the message, or parts of it, behind their API:
 | MailPace                | Ed25519 over the body in `X-MailPace-Signature`                                                                                                                                                                                           |
 | Lettermint              | `t=…,v1=…` HMAC-SHA256 over `t.body`, `X-Lettermint-Delivery` equal to `t`, plus tolerance                                                                                                                                                |
 | Primitive               | `t=…,v1=…` HMAC-SHA256 over `t.body`, plus tolerance                                                                                                                                                                                      |
-| Nightmail               | Standard Webhooks HMAC-SHA256 over `webhook-id.webhook-timestamp.body` with the `whsec_` secret, plus timestamp tolerance                                                                                                                     |
+| Nightmail (next release) | Standard Webhooks HMAC-SHA256 over `webhook-id.webhook-timestamp.body` with the `whsec_` secret, plus timestamp tolerance                                                                                                                     |
 | JetEmail                | Hex HMAC-SHA256 over `X-Webhook-ID.X-Webhook-Timestamp.body`, plus tolerance                                                                                                                                                              |
 | Mailtrap                | Hex HMAC-SHA256 of the body in `mailtrap-signature`                                                                                                                                                                                       |
 

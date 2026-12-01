@@ -273,6 +273,12 @@ export function isUnreleased(provider: Provider): boolean {
   return "unreleased" in provider && provider.unreleased;
 }
 
+export function isUnreleasedAdapter(key: string): boolean {
+  const provider = providers.find((item) => item.key === key);
+
+  return provider !== undefined && isUnreleased(provider);
+}
+
 /**
  * The providers a docs page lists. Archived snapshots pass `archived: true`
  * and drop the `currentOnly` adapters, which no released snapshot documents.

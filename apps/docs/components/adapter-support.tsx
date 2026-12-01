@@ -8,6 +8,7 @@ import {
   type AdapterSupportEntry,
   type AdapterSupportField,
 } from "../lib/adapter-support";
+import { isUnreleasedAdapter } from "../lib/providers";
 
 const FIELD_LABELS = {
   cc: "CC",
@@ -76,6 +77,9 @@ function AdapterSupportRow({ entry }: { entry: AdapterSupportEntry }) {
           >
             {entry.label}
           </a>
+          {isUnreleasedAdapter(entry.id) ? (
+            <span className="ml-2 text-xs text-fd-muted-foreground">Unreleased: next release</span>
+          ) : null}
         </div>
         <div className="min-w-0 flex-1 space-y-2 text-sm leading-6">
           <div>
@@ -120,6 +124,9 @@ function CapabilityRow({ entry }: { entry: AdapterSupportEntry }) {
           >
             {entry.label}
           </a>
+          {isUnreleasedAdapter(entry.id) ? (
+            <span className="ml-2 text-xs text-fd-muted-foreground">Unreleased: next release</span>
+          ) : null}
         </div>
         <dl className="grid min-w-0 flex-1 gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
           {ADAPTER_CAPABILITY_KEYS.map((key) => (
