@@ -6,7 +6,7 @@ import {
   getUnsupportedFields,
 } from "./adapter-support";
 import { messageFieldLabels } from "./compare";
-import { providers } from "./providers";
+import { isUnreleased, providers } from "./providers";
 
 const listFormatter = new Intl.ListFormat("en", {
   style: "long",
@@ -39,9 +39,11 @@ export function buildAdapterFaq(entry: AdapterSupportEntry) {
   return [
     {
       question: `Does Email SDK support ${entry.label}?`,
-      answer: `Yes. Email SDK ships a ${entry.label} adapter${
-        provider ? ` imported from ${provider.importPath}` : ""
-      }. You keep your ${entry.label} account and credentials; the SDK adds message validation, typed errors, and no-network test adapters around the same send() call used for every other provider.`,
+      answer: `${
+        provider && isUnreleased(provider)
+          ? `Not in a published release yet. The ${entry.label} adapter, imported from ${provider.importPath}, is merged and ships in the next release.`
+          : `Yes. Email SDK ships a ${entry.label} adapter${provider ? ` imported from ${provider.importPath}` : ""}.`
+      } You keep your ${entry.label} account and credentials; the SDK adds message validation, typed errors, and no-network test adapters around the same send() call used for every other provider.`,
     },
     {
       question: `Which message fields does the ${entry.label} adapter support?`,

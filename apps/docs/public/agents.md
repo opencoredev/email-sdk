@@ -2,7 +2,7 @@
 
 Machine-facing guide for AI agents and coding assistants. Email SDK is an
 open-source **TypeScript SDK** (npm: `@opencoredev/email-sdk`) that sends
-transactional email through 27 provider API adapters plus SMTP behind one typed
+transactional email through 26 provider API adapters plus SMTP (published 3.1.0) behind one typed
 `send()` call. It is
 a library you install into an app — not a hosted API or a service you sign up
 for. There are no API keys to obtain from us; you bring the provider credentials
@@ -59,7 +59,8 @@ Adapters import from their own entry point (`@opencoredev/email-sdk/resend`,
 Mailgun, MailerSend, Brevo, Mailchimp Transactional, SparkPost, Mailtrap,
 Cloudflare Email Sending, Unosend, Scaleway, ZeptoMail, MailPace, Iterable,
 Loops, Sequenzy, JetEmail, Primitive, Lettermint, Lettr, Plunk, SMTP, Microsoft
-Graph, SendHeron, Helo, and Nightmail.
+Graph, SendHeron, and Helo. Nightmail is merged but unreleased; it ships in the
+next release.
 
 ## Give an agent a send tool
 
@@ -101,7 +102,8 @@ markdown, or pass `?mode=agent` to the homepage for this guide.
 
 - Keep all provider credentials in environment variables. Never hardcode or log
   API keys, SMTP passwords, raw tokens, full message bodies, or recipient lists.
-- Do not add Nodemailer — the SDK ships its own SMTP transport.
+- You don't need to install Nodemailer yourself: the SMTP adapter runs on
+  Nodemailer, the package's only runtime dependency, which installs with the SDK.
 - Only configure a fallback adapter that supports the same fields as the primary;
   check https://email-sdk.dev/docs/adapters/field-support first.
 - Use idempotency keys for externally visible sends that may be retried.

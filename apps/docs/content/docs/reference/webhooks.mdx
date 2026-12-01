@@ -56,7 +56,7 @@ const valid = await verifyMailgunWebhook({
 });
 ```
 
-This helper accepts Mailgun's JSON event webhook envelope with a nested `signature` object containing `timestamp`, `token`, and hexadecimal `signature`. It does not handle inbound multipart/form-data routes; use `verifyMailgunInbound` from [`@opencoredev/email-sdk/inbound`](/docs/reference/inbound) for those (`/inbound` is not in a published release yet; it ships in the next release after 3.0.1). For subaccount events, explicitly select `signatureField: "parent-signature"` when using the parent account's signing key.
+This helper accepts Mailgun's JSON event webhook envelope with a nested `signature` object containing `timestamp`, `token`, and hexadecimal `signature`. It does not handle inbound multipart/form-data routes; use `verifyMailgunInbound` from [`@opencoredev/email-sdk/inbound`](/docs/reference/inbound) for those. For subaccount events, explicitly select `signatureField: "parent-signature"` when using the parent account's signing key.
 
 ### SendGrid
 
@@ -82,7 +82,7 @@ Turn on Signed Event Webhook Requests in SendGrid and pass its verification key 
 
 ### SES
 
-SES event normalization (`provider: "ses"`) ships in the next release after 3.0.1. SES posts delivery events through SNS. Verify the SNS message signature and topic before normalizing it, for example with `verifySnsMessage` from [`@opencoredev/email-sdk/inbound`](/docs/reference/inbound) (`/inbound` is not in a published release yet). `normalizeWebhookEvent({ provider: "ses", body })` refuses SNS subscription confirmations.
+SES event normalization (`provider: "ses"`) ships in the next release after 3.0.1. SES posts delivery events through SNS. Verify the SNS message signature and topic before normalizing it, for example with `verifySnsMessage` from [`@opencoredev/email-sdk/inbound`](/docs/reference/inbound). `normalizeWebhookEvent({ provider: "ses", body })` refuses SNS subscription confirmations.
 
 :::warning[Mailgun signatures do not bind event-data]
 Mailgun signs only timestamp concatenated with token, not the event body. Changing `event-data` does not invalidate that signature. Require HTTPS, protect signing tokens, and persist replay protection for the token as well as delivery ID; consider Mailgun's documented TLS client authentication where available. Do not describe this helper as proof of body integrity.

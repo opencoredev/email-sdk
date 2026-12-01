@@ -1,10 +1,14 @@
 ---
 title: Nightmail
-description: Send through Nightmail's email API on Amazon SES with native idempotency, scheduling, attachments, and signed inbound webhooks.
+description: "Unreleased: ships after 3.1.0. Send through Nightmail's email API on Amazon SES with native idempotency, scheduling, attachments, and signed inbound webhooks."
 sidebar:
   icon: "https://www.google.com/s2/favicons?domain=nightmail.dev&sz=64"
-lastModified: 2026-11-25
+lastModified: 2026-12-01
 ---
+
+:::note
+`@opencoredev/email-sdk/nightmail` is not in a published release yet. It ships in the next release after 3.1.0, so `npm install @opencoredev/email-sdk@3.1.0` does not include it.
+:::
 
 ## Capabilities
 
@@ -17,10 +21,6 @@ These values come from the adapter's exported `capabilities` declaration. The [f
 The Nightmail adapter calls `POST /v1/emails/send` with plain `fetch` and Bearer authentication. [Nightmail](https://nightmail.dev) is an email API on Amazon SES that sends, receives, and replies on your own domains. A `202` response means Nightmail queued the message, not that it was delivered.
 
 <ProviderBadge adapter="nightmail" />
-
-:::note
-`@opencoredev/email-sdk/nightmail` is not in a published release yet. It ships in the next release after 3.1.0, so `npm install @opencoredev/email-sdk@3.1.0` does not include it.
-:::
 
 ## Configure
 
@@ -152,7 +152,7 @@ Drop `--dry-run` to send for real. The CLI also reads `NIGHTMAIL_BASE_URL` from 
 
 ### Does Email SDK support Nightmail?
 
-Yes. Email SDK ships a Nightmail adapter imported from @opencoredev/email-sdk/nightmail. You keep your Nightmail account and credentials; the SDK adds message validation, typed errors, and no-network test adapters around the same send() call used for every other provider.
+Not in a published release yet. The Nightmail adapter, imported from @opencoredev/email-sdk/nightmail, is merged and ships in the next release. You keep your Nightmail account and credentials; the SDK adds message validation, typed errors, and no-network test adapters around the same send() call used for every other provider.
 
 ### Which message fields does the Nightmail adapter support?
 

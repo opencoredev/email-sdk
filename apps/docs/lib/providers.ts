@@ -262,10 +262,22 @@ export const providers = [
     summary: "Email API on Amazon SES that sends, receives, and replies on your own domains.",
     logo: "https://www.google.com/s2/favicons?domain=nightmail.dev&sz=64",
     currentOnly: true,
+    unreleased: true,
   },
 ] as const;
 
 export type Provider = (typeof providers)[number];
+
+/** Merged on `main` but not in a published npm release yet. */
+export function isUnreleased(provider: Provider): boolean {
+  return "unreleased" in provider && provider.unreleased;
+}
+
+export function isUnreleasedAdapter(key: string): boolean {
+  const provider = providers.find((item) => item.key === key);
+
+  return provider !== undefined && isUnreleased(provider);
+}
 
 /**
  * The providers a docs page lists. Archived snapshots pass `archived: true`
