@@ -26,7 +26,7 @@ import {
   listFields,
   sendSnippet,
 } from "../lib/compare-page";
-import { providers } from "../lib/providers";
+import { isUnreleased, providers } from "../lib/providers";
 
 const outputDir = join(import.meta.dirname, "../content/compare");
 
@@ -169,7 +169,7 @@ function indexPage() {
     `| --- | ${messageFields.map(() => ":---:").join(" | ")} |`,
     ...providers.map(
       (provider) =>
-        `| ${provider.name} | ${messageFields.map((field) => mark(provider.key, field)).join(" | ")} |`,
+        `| ${provider.name}${isUnreleased(provider) ? " (unreleased, next release)" : ""} | ${messageFields.map((field) => mark(provider.key, field)).join(" | ")} |`,
     ),
   ].join("\n");
 
@@ -196,7 +196,7 @@ ${comparePairs.map((pair) => `- [${getComparePairTitle(pair)}](/compare/${pair.s
 
 ## Full capability matrix
 
-Message-field support across all ${providers.length} adapters, straight from the SDK source. See the [field support docs](/docs/adapters/field-support) for what each field means.
+Message-field support across all ${providers.length} adapters on \`main\`, straight from the SDK source. Rows marked unreleased are merged but ship in the next release, so the published 3.1.0 release has ${providers.filter((provider) => !isUnreleased(provider)).length}. See the [field support docs](/docs/adapters/field-support) for what each field means.
 
 ${matrix}
 `;

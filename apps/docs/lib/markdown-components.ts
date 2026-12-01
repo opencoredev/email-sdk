@@ -22,7 +22,7 @@ import {
 } from "./adapter-pricing";
 import { EVIDENCE_KINDS, evidenceState, verificationRows } from "./adapter-verification";
 import { emailExampleCategories, emailExamples, isEmailExampleId } from "./email-example-data";
-import { providers } from "./providers";
+import { isUnreleased, providers } from "./providers";
 import { siteUrl } from "./shared";
 import { sponsors } from "./sponsors";
 
@@ -133,6 +133,7 @@ function renderProviderBadge(attrs: Attrs) {
   if (!provider) return "";
 
   const notes = [
+    isUnreleased(provider) ? "unreleased, ships in the next release" : undefined,
     sponsorNames.has(provider.name) ? "Sponsor" : undefined,
     liveCheckIds.has(provider.key) ? "[live check](/docs/adapters/verification)" : undefined,
   ].filter(Boolean);
@@ -143,7 +144,7 @@ function renderProviderBadge(attrs: Attrs) {
 function renderProviderGrid() {
   const items = providers.map(
     (provider) =>
-      `- [${provider.name}](${provider.docs}) (\`${provider.importPath}\`, [provider site](${provider.website}))${sponsorNames.has(provider.name) ? " — sponsor" : ""}${liveCheckIds.has(provider.key) ? " — [live check](/docs/adapters/verification)" : ""}: ${provider.summary}`,
+      `- [${provider.name}](${provider.docs}) (\`${provider.importPath}\`, [provider site](${provider.website}))${isUnreleased(provider) ? " — unreleased, ships in the next release" : ""}${sponsorNames.has(provider.name) ? " — sponsor" : ""}${liveCheckIds.has(provider.key) ? " — [live check](/docs/adapters/verification)" : ""}: ${provider.summary}`,
   );
 
   return `\n\n${items.join("\n")}\n\n`;

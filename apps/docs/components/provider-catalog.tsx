@@ -1,7 +1,7 @@
 import verification from "../../../adapter-verification.json" with { type: "json" };
 
 import { ExternalLink, Heart } from "./icon";
-import { listedProviders, providers, type Provider } from "../lib/providers";
+import { isUnreleased, listedProviders, providers, type Provider } from "../lib/providers";
 import { sponsors } from "../lib/sponsors";
 
 type LiveCheckProvider = keyof typeof verification.liveChecks;
@@ -111,13 +111,22 @@ function ProviderRow({ provider }: { provider: Provider }) {
 function ProviderStatus({ provider }: { provider: Provider }) {
   const sponsored = sponsorNames.has(provider.name);
   const liveCheckAvailable = hasLiveCheck(provider.key);
+  const unreleased = isUnreleased(provider);
 
-  if (!sponsored && !liveCheckAvailable) {
+  if (!sponsored && !liveCheckAvailable && !unreleased) {
     return null;
   }
 
   return (
     <span className="inline-flex items-center gap-1.5">
+      {unreleased ? (
+        <span
+          className="rounded border border-fd-border px-1.5 py-0.5 text-xs text-fd-muted-foreground"
+          title="Merged but not in a published release yet"
+        >
+          Unreleased: next release
+        </span>
+      ) : null}
       {sponsored ? (
         <span aria-label="Sponsor" className="inline-flex" role="img" title="Sponsor">
           <Heart aria-hidden="true" className="size-4 fill-rose-500 text-rose-500" />

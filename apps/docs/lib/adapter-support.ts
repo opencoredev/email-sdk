@@ -552,7 +552,7 @@ export const ADAPTER_SUPPORT_ENTRIES = [
 
 export type AdapterSupportId = (typeof ADAPTER_SUPPORT_ENTRIES)[number]["id"];
 
-export const ADAPTER_SUPPORT_TOTAL_LABEL = "27 provider APIs plus SMTP, 28 adapters total";
+export const ADAPTER_SUPPORT_TOTAL_LABEL = "The published 3.1.0 release has 26 provider APIs plus SMTP, 27 adapters total. Nightmail is listed too but is unreleased; it ships in the next release";
 
 export function getUnsupportedFields(entry: AdapterSupportEntry): AdapterSupportField[] {
   return ADAPTER_SUPPORT_FIELDS.filter((field) => entry.fields[field] !== true);
