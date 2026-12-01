@@ -1,12 +1,30 @@
 ---
 title: Adapter model
-description: How adapters turn one Email SDK message into a provider request.
+description: How adapters turn one Email SDK message into a provider request, and how to switch email providers without rewriting your send code.
 sidebar:
   label: Adapter model
-lastModified: 2026-09-28
+lastModified: 2026-12-01
 ---
 
 An adapter turns the Email SDK message into the request one provider expects.
+
+## Switch providers without rewriting code
+
+Your application calls `email.send(message)` with one message shape, whichever provider sends it. To switch providers, replace the adapter you pass to `createEmailClient` and its credentials. Sends that don't name an adapter stay the same; calls that pass the old adapter's name, such as `{ adapter: "resend" }` or provider-native options keyed by it, need the new name.
+
+```ts title="src/email.ts"
+import { createEmailClient } from "@opencoredev/email-sdk";
+import { postmark } from "@opencoredev/email-sdk/postmark";
+
+const email = createEmailClient({
+  // was: adapters: [resend({ apiKey: process.env.RESEND_API_KEY! })]
+  adapters: [postmark({ serverToken: process.env.POSTMARK_SERVER_TOKEN! })],
+});
+```
+
+Field support still differs between providers. The client checks each message against the new route before it calls the provider, so a field the new provider can't carry, such as `sendAt` on Postmark, fails with `EmailValidationError` instead of being dropped. The new provider also needs its own account and credentials, and its own authorization of your sender address or domain. To keep the old provider as a backup, add both adapters and a fallback (see [Retries and provider fallback](/docs/concepts/fallbacks-and-retries)).
+
+Adopting Email SDK in an app that already calls one provider directly? Follow the guide for [Resend](/docs/guides/migrate/resend), [SendGrid](/docs/guides/migrate/sendgrid) or [Nodemailer](/docs/guides/migrate/nodemailer).
 
 ## Registered routes
 
