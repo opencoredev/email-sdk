@@ -10,7 +10,7 @@ An adapter turns the Email SDK message into the request one provider expects.
 
 ## Switch providers without rewriting code
 
-Your application calls `email.send(message)` with one message shape, whichever provider sends it. To switch providers, replace the adapter you pass to `createEmailClient` and its credentials. The send calls stay the same.
+Your application calls `email.send(message)` with one message shape, whichever provider sends it. To switch providers, replace the adapter you pass to `createEmailClient` and its credentials. Sends that don't name an adapter stay the same; calls that pass the old adapter's name, such as `{ adapter: "resend" }` or provider-native options keyed by it, need the new name.
 
 ```ts title="src/email.ts"
 import { createEmailClient } from "@opencoredev/email-sdk";
