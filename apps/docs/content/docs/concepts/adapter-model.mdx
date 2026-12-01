@@ -22,7 +22,9 @@ const email = createEmailClient({
 });
 ```
 
-Field support still differs between providers. The client checks each message against the new route before it calls the provider, so a field the new provider can't carry, such as `sendAt` on Postmark, fails with `EmailValidationError` instead of being dropped. The new provider also needs its own account and credentials, and its own authorization of your sender address or domain. To keep the old provider as a backup, add both adapters and a fallback (see [Retries and provider fallback](/docs/concepts/fallbacks-and-retries)), or follow a step-by-step guide to [migrate from Resend](/docs/guides/migrate/resend), [SendGrid](/docs/guides/migrate/sendgrid) or [Nodemailer](/docs/guides/migrate/nodemailer).
+Field support still differs between providers. The client checks each message against the new route before it calls the provider, so a field the new provider can't carry, such as `sendAt` on Postmark, fails with `EmailValidationError` instead of being dropped. The new provider also needs its own account and credentials, and its own authorization of your sender address or domain. To keep the old provider as a backup, add both adapters and a fallback (see [Retries and provider fallback](/docs/concepts/fallbacks-and-retries)).
+
+Adopting Email SDK in an app that already calls one provider directly? Follow the guide for [Resend](/docs/guides/migrate/resend), [SendGrid](/docs/guides/migrate/sendgrid) or [Nodemailer](/docs/guides/migrate/nodemailer).
 
 ## Registered routes
 
