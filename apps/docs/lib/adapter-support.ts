@@ -1,3 +1,5 @@
+import { isUnreleasedAdapter } from "./providers";
+
 export const ADAPTER_SUPPORT_FIELDS = [
   "cc",
   "bcc",
@@ -552,7 +554,17 @@ export const ADAPTER_SUPPORT_ENTRIES = [
 
 export type AdapterSupportId = (typeof ADAPTER_SUPPORT_ENTRIES)[number]["id"];
 
-export const ADAPTER_SUPPORT_TOTAL_LABEL = "The published 3.1.0 release has 26 provider APIs plus SMTP, 27 adapters total. Nightmail is listed too but is unreleased; it ships in the next release";
+const releasedAdapterCount = ADAPTER_SUPPORT_ENTRIES.filter((entry) => !isUnreleasedAdapter(entry.id)).length;
+
+const unreleasedAdapterLabels = ADAPTER_SUPPORT_ENTRIES.flatMap((entry) =>
+  isUnreleasedAdapter(entry.id) ? [entry.label] : [],
+);
+
+export const ADAPTER_SUPPORT_TOTAL_LABEL = `The latest published release has ${releasedAdapterCount - 1} provider APIs plus SMTP, ${releasedAdapterCount} adapters total${
+  unreleasedAdapterLabels.length > 0
+    ? `. Also listed but unreleased, shipping in the next release: ${unreleasedAdapterLabels.join(", ")}`
+    : ""
+}`;
 
 export function getUnsupportedFields(entry: AdapterSupportEntry): AdapterSupportField[] {
   return ADAPTER_SUPPORT_FIELDS.filter((field) => entry.fields[field] !== true);

@@ -196,7 +196,7 @@ ${comparePairs.map((pair) => `- [${getComparePairTitle(pair)}](/compare/${pair.s
 
 ## Full capability matrix
 
-Message-field support across all ${providers.length} adapters on \`main\`, straight from the SDK source. Rows marked unreleased are merged but ship in the next release, so the published 3.1.0 release has ${providers.filter((provider) => !isUnreleased(provider)).length}. See the [field support docs](/docs/adapters/field-support) for what each field means.
+Message-field support across all ${providers.length} adapters on \`main\`, straight from the SDK source. Rows marked unreleased are merged but ship in the next release, so the latest published release has ${providers.filter((provider) => !isUnreleased(provider)).length}. See the [field support docs](/docs/adapters/field-support) for what each field means.
 
 ${matrix}
 `;
