@@ -1,6 +1,9 @@
 ---
 title: "MailHog and Mailpit: Test Email Locally in Node.js"
 description: "Test email in Node.js with Mailpit, the maintained MailHog replacement: Docker setup, Nodemailer and Email SDK, REST API checks in tests, and SMTP error tests."
+seo:
+  title: "Mailpit vs MailHog: Test Email Locally in Node.js"
+  description: "Mailpit vs MailHog: MailHog's last release was in 2020, and Mailpit uses the same ports (1025, 8025). Docker setup, Nodemailer, Email SDK and API tests."
 type: blog
 date: 2026-11-08
 lastModified: 2026-11-08

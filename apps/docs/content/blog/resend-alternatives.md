@@ -3,12 +3,14 @@ title: "Resend Alternatives for Developers, and How to Switch"
 description: "Compare Resend alternatives by price, field support, and duplicate protection, then move to Amazon SES in TypeScript with Resend kept as the fallback."
 type: blog
 date: 2026-11-01
-lastModified: 2026-11-26
+lastModified: 2026-12-02
 search:
   tags: ["Resend", "Migration", "TypeScript"]
 ---
 
-Resend is a good default for transactional email. It has the largest free tier of the providers below, native idempotency keys, scheduled sends, and 30 days of logs on every self-serve plan. Teams that look elsewhere usually have one specific reason: the bill at high volume, a dedicated IP before they reach the Scale plan, per-message metadata, or EU-only data processing. Whatever the reason, the hard part isn't picking a provider. It's switching without a rewrite and without losing mail during the cutover.
+The main Resend alternatives for a TypeScript app are Amazon SES for the lowest price at volume, Postmark for transactional mail with 45 days of history, Mailgun or SendGrid for per-message metadata and scheduled sends, and Lettermint for EU-only data processing. With [Email SDK](/docs/getting-started/quickstart) you can move to any of them and keep Resend as the fallback during the switch for messages both providers accept. The Resend adapter rejects the SDK's `metadata` field (Resend takes [key/value tags](https://resend.com/docs/dashboard/emails/tags) instead), and Resend [stores account data, including email metadata, in the US](https://resend.com/docs/dashboard/domains/regions), so leave Resend out of routes that send `metadata` or need EU-only processing.
+
+Resend is a good default for transactional email. It has a large free tier, native idempotency keys, scheduled sends, and 30 days of logs on every self-serve plan. Teams that look elsewhere usually have one specific reason: the bill at high volume, a dedicated IP before they reach the Scale plan, per-message metadata, or EU-only data processing. Whatever the reason, the hard part isn't picking a provider. It's switching without a rewrite and without losing mail during the cutover.
 
 This post covers what to check before you move, a short sourced comparison, and a migration to Amazon SES that keeps Resend as the fallback until SES has proven itself. It ends with complete code that passes its own tests.
 
@@ -25,18 +27,18 @@ Start from the Resend features your code uses, then read pricing pages.
 
 ## The realistic options
 
-Every price below comes from the provider's own pricing page, checked November 1, 2026. Prices change, so follow the link before you commit.
+Every price below comes from the provider's own pricing page, checked December 2, 2026. Prices change, so follow the link before you commit.
 
-| Provider                                                            | Free tier                                                                                      | Entry paid plan                                                | Retention on entry plan         |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------- |
-| [Resend](https://resend.com/pricing) (today)                        | 3,000 emails/month, 100/day                                                                    | Pro $20/mo for 50,000, then $0.90 per 1,000                    | 30 days of emails and logs      |
-| [Amazon SES](https://aws.amazon.com/ses/pricing/)                   | No SES free tier for new accounts since July 2026; new AWS customers get up to $200 in credits | Essentials plan $0.16 per 1,000, or à la carte $0.10 per 1,000 | Up to your own logging setup    |
-| [Postmark](https://postmarkapp.com/pricing)                         | 100 emails/month, doesn't expire                                                               | Basic $15/mo for 10,000, then $1.80 per 1,000                  | 45 days                         |
-| [Mailgun](https://www.mailgun.com/pricing/)                         | 100 emails/day                                                                                 | Basic from $15/mo (10,000 emails)                              | 1 day of logs (5 on Foundation) |
-| [SendGrid](https://www.twilio.com/en-us/products/email-api/pricing) | 60-day trial, 100 emails/day                                                                   | Essentials from $19.95/mo                                      | 3 days of email activity        |
-| [Lettermint](https://lettermint.co/pricing)                         | 300 emails/month                                                                               | Starter €10/mo for 10,000                                      | 28 days of message history      |
+| Best for                                                                                                           | Free tier                                                                                      | Entry paid plan                                                | Retention on entry plan                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Resend](https://resend.com/pricing) (today) for a large free tier and native idempotency                          | 3,000 emails/month, 100/day                                                                    | Pro $20/mo for 50,000, then $0.90 per 1,000                    | 30 days of emails and logs                                                                                                                                                                                                                           |
+| [Amazon SES](https://aws.amazon.com/ses/pricing/) for the lowest price at high volume                              | No SES free tier for new accounts since July 2026; new AWS customers get up to $200 in credits | Essentials plan $0.16 per 1,000, or à la carte $0.10 per 1,000 | 30 days of message search once you enable [Virtual Deliverability Manager](https://docs.aws.amazon.com/ses/latest/dg/vdm-dashboard.html) (included with Essentials, billed separately with à la carte pricing); longer only through your own logging |
+| [Postmark](https://postmarkapp.com/pricing) for transactional mail with long history                               | 100 emails/month, doesn't expire                                                               | Basic $15/mo for 10,000, then $1.80 per 1,000                  | 45 days                                                                                                                                                                                                                                              |
+| [Mailgun](https://www.mailgun.com/pricing/) for metadata and scheduled sends                                       | 100 emails/day                                                                                 | Basic from $15/mo (10,000 emails)                              | 1 day of logs (5 on Foundation)                                                                                                                                                                                                                      |
+| [SendGrid](https://www.twilio.com/en-us/products/email-api/pricing) for metadata, scheduling and marketing add-ons | 60-day trial, 100 emails/day                                                                   | Essentials from $19.95/mo                                      | 3 days of email activity                                                                                                                                                                                                                             |
+| [Lettermint](https://lettermint.co/pricing) for EU-only data processing                                            | 300 emails/month                                                                               | Starter €10/mo for 10,000                                      | 28 days of message history                                                                                                                                                                                                                           |
 
-For Resend's own tiers, daily caps, and overage math, see [Resend pricing](/blog/resend-pricing).
+For Resend's own tiers, daily caps, and overage math, see [Resend pricing](/blog/resend-pricing). Disclosure: Resend and Lettermint sponsor Email SDK.
 
 **Amazon SES** is the cheapest at volume, and you run more of it yourself: you request production access to leave the SES sandbox, handle bounces and complaints, and set up logging through configuration sets. AWS [moved new accounts to pricing plans](https://aws.amazon.com/blogs/messaging-and-targeting/introducing-amazon-simple-email-service-ses-pricing-plans/) on July 21, 2026, and the old 3,000-message SES free tier doesn't apply to them.
 
@@ -44,9 +46,9 @@ For Resend's own tiers, daily caps, and overage math, see [Resend pricing](/blog
 
 **Mailgun** supports every message field Email SDK models, including metadata and scheduled sends. Its Basic plan keeps only a day of logs.
 
-**SendGrid** also supports metadata and scheduled sends, and puts marketing email in the same account. Twilio [retired its free plan in May 2025](https://www.twilio.com/en-us/changelog/sendgrid-free-plan).
+**SendGrid** also supports metadata and scheduled sends, and can add marketing email to the same account through a separate [Marketing Campaigns plan](https://www.twilio.com/en-us/products/marketing-campaigns/pricing). Twilio [began retiring its free plan in May 2025](https://www.twilio.com/en-us/changelog/sendgrid-free-plan).
 
-**Lettermint** processes and stores email data only in the EU. Like Resend, it has native idempotency keys, and it accepts metadata, though only one tag per message.
+**Lettermint** [processes and stores email data only in the EU](https://lettermint.co/european-email). Like Resend, it has native idempotency keys, and it accepts metadata, though only one tag per message.
 
 ### Which Resend fields survive the move
 
@@ -67,7 +69,7 @@ The full matrix lives on the [field support page](/docs/adapters/field-support).
 
 ## Migrate with Resend as the fallback
 
-The plan below moves to Amazon SES, the usual destination when the reason is cost. Any adapter from the table works the same way: change the import and the options.
+The plan below moves to Amazon SES, the usual destination when the reason is cost. The same configuration pattern works for any adapter in the table: change the import and the options, then check your messages against the field table, because some fields (more than one tag on Postmark or Lettermint, for example) need changes.
 
 Email SDK puts both providers behind one client. Resend stays configured as the fallback, and one environment variable decides which provider goes first. Cutover and rollback are both config changes, not new code.
 
@@ -87,7 +89,7 @@ npm install @opencoredev/email-sdk
 
 Before any request leaves your server, the client checks the message against every adapter in its route, the fallback included. That check starts the day you deploy: a message with `sendAt` throws `EmailValidationError`, even while Resend is still primary, because SES has no scheduled send. Before you deploy, run your real messages through `email.validate()` in a test. For a message type that has to keep `sendAt`, pass `{ adapter: "resend", fallback: { adapters: [] } }` on its send until you've moved scheduling into a queue.
 
-SES is also stricter about tags. A tag name or value may only contain ASCII letters, numbers, underscores, and dashes (see [MessageTag](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_MessageTag.html)), so a Resend tag like `plan: "pro tier"` needs a new value.
+Tags follow the same rule on both providers: a name or value may only contain ASCII letters, numbers, `_` and `-`, up to 256 characters ([Resend](https://resend.com/docs/api-reference/emails/send-email), [SES MessageTag](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_MessageTag.html)). A tag like `plan: "pro-tier"` works on both.
 
 ### 3. Decide which emails may fail over
 
