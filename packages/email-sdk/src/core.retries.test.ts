@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { createEmailClient } from "./core.js";
 import { EmailAbortError, EmailAdapterError, EmailRouteError } from "./errors.js";
 import { adapter, capabilities, message } from "../test-support/core-fixtures.js";
@@ -29,6 +29,30 @@ describe("createEmailClient v1", () => {
 
     await expect(client.send(message)).resolves.toMatchObject({ id: "sent" });
     expect(calls).toBe(3);
+  });
+
+  test("a custom retry predicate can veto an otherwise retryable failure", async () => {
+    const failure = new EmailAdapterError("temporary", {
+      adapter: "primary",
+      retryable: true,
+      delivery: "not_sent",
+    });
+
+    const send = mock(() => {
+      throw failure;
+    });
+
+    const shouldRetry = mock(() => false);
+
+    const client = createEmailClient({
+      adapters: [adapter("primary", send)],
+      retry: { maxAttempts: 3, delay: () => 0, shouldRetry },
+    });
+
+    const error = await rejectionOf(client.send(message), EmailRouteError);
+    expect(error.failures).toEqual([failure]);
+    expect(shouldRetry.mock.calls).toEqual([[failure, 1]]);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   test("falls back only for known not-sent outcomes unless explicitly opted in", async () => {
