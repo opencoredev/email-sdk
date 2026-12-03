@@ -3,14 +3,26 @@ title: "Send Email from a Next.js Server Action in TypeScript"
 description: "Send email from a Next.js server action: validate the form with zod, keep the API key server-only, stop duplicate sends, retry safely, and test without sending."
 type: blog
 date: 2026-11-09
-lastModified: 2026-11-09
+lastModified: 2026-12-03
 search:
   tags: ["Next.js", "TypeScript", "Forms"]
 ---
 
 To send transactional email from a Next.js server action, write an async function in a `"use server"` file that reads the form's `FormData`, validates it, and calls your email provider from the server. The API key stays in a server-only environment variable and never reaches the browser. A client component passes the action to React's `useActionState` to show a pending state and the result.
 
-This guide builds a contact form that way with the App Router, then covers what a bare example skips: duplicate submissions, retries, keeping the visitor's text when a send fails, a fallback provider, and tests that send nothing. The contact form below was built and run on 2026-11-09 with Next.js 16.4.5, React 19, zod 4.6 and `@opencoredev/email-sdk` 3.0.1, and the fallback client was type-checked against the same versions. A local stub stood in for Resend's API, so no real email was sent.
+This guide builds a contact form that way with the App Router, then covers what a bare example skips: duplicate submissions, retries, keeping the visitor's text when a send fails, a fallback provider, and tests that send nothing. The contact form below was first built and run on 2026-11-09 with Next.js 16.4.5, React 19, zod 4.6 and `@opencoredev/email-sdk` 3.0.1. On 2026-12-03 the email code, tests and fallback client were type-checked and run again against Email SDK 3.1.0, the current release, with zod 4.6. A local stub stood in for Resend's and Postmark's APIs both times, so no real email was sent.
+
+## How do I send email from a Next.js server action?
+
+Call your email provider from an async function in a `"use server"` file, after validating the form data, with the API key kept in a server-only environment variable.
+
+1. [Install Email SDK](/docs/getting-started/quickstart), zod and `server-only`, and put the provider key in `.env.local` without a `NEXT_PUBLIC_` prefix.
+2. Create the email client in a file that imports `server-only`, so client components can't import it.
+3. Write a `"use server"` action that parses the `FormData` with zod and builds a message with a fixed recipient and the visitor's address in `replyTo`.
+4. Send the message with an idempotency key built from the form contents, so a double submit sends one email.
+5. Pass the action to `useActionState` in a client component to show the pending state and any error.
+
+The sections below build each step.
 
 ## What you need
 
@@ -47,7 +59,7 @@ export const email = createEmailClient({
 });
 ```
 
-`import "server-only"` makes the build fail if a client component ever imports this file. Without `retry`, the client makes one attempt. With `maxAttempts: 3` it retries rate limits (`429`), `5xx` responses and transient network errors, and that's safe here because the action below passes an idempotency key that goes out with every attempt.
+`import "server-only"` makes the build fail if a client component ever imports this file. Without `retry`, the client makes one attempt. With `maxAttempts: 3` it makes up to three calls, the first one plus two retries, for rate limits (`429`), `408` and `409` responses, `5xx` responses and transient network errors, and that's safe here because the action below passes an idempotency key that goes out with every attempt.
 
 ## Validate the form and build the message
 
@@ -243,6 +255,8 @@ With the app built by `next build` and served by `next start`, and Resend's API 
 
 After the `500`, the textarea still held the visitor's text.
 
+The 2026-12-03 rerun against 3.1.0 called the same email code without Next.js. It sent the same `Idempotency-Key` on all three attempts after a `500` or `429`, and made one attempt after a `401`.
+
 ## Add a fallback provider
 
 To fail over to a second provider, list both adapters and name the fallback:
@@ -267,7 +281,7 @@ export const email = createEmailClient({
 });
 ```
 
-Read the last line carefully. A definite Resend rejection, such as a 401 or 422, is delivery `"not_sent"`, and Postmark takes over even with the default policy. A timeout, a network error, a 408, 409 or 429, or a 5xx is delivery `"unknown"`, because Resend may have accepted the message. For those, the default, `onUnknownDelivery: "stop"`, throws after the Resend attempts and never calls Postmark. `"continue"`, as above, sends through Postmark anyway, so the recipient can get two copies when Resend did accept the first one. The idempotency key doesn't help across providers: Postmark has no idempotency key, and it never sees Resend's. For a contact form, a rare duplicate is better than a lost message. For receipts or password resets, decide per message. [Retries and provider fallback](/docs/concepts/fallbacks-and-retries) covers both settings.
+Read the last line carefully. Since 3.1.0, a definite Resend rejection, such as a 401 or 422, is delivery `"not_sent"`, and Postmark takes over even with the default policy. A timeout, a network error, a 408, 409 or 429, or a 5xx is delivery `"unknown"`, because Resend may have accepted the message. For those, the default, `onUnknownDelivery: "stop"`, throws after the Resend attempts and never calls Postmark. `"continue"`, as above, sends through Postmark anyway, so the recipient can get two copies when Resend did accept the first one. The idempotency key doesn't help across providers: Postmark has no idempotency key, and it never sees Resend's. For a contact form, a rare duplicate is better than a lost message. For receipts or password resets, decide per message. [Retries and provider fallback](/docs/concepts/fallbacks-and-retries) covers both settings.
 
 ## Test it without sending email
 
