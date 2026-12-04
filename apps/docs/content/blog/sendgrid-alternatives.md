@@ -1,23 +1,25 @@
 ---
-title: "SendGrid Alternatives for Developers, and How to Switch"
-description: "Compare SendGrid alternatives by price, log retention, and field support, then switch providers in TypeScript with SendGrid kept as the fallback."
+title: "SendGrid Alternatives in 2026: 7 APIs and How to Switch"
+description: "SendGrid alternatives now that the free plan is gone: Brevo, Resend, MailerSend, Postmark, Mailgun, Amazon SES and Lettermint by price, free tier and fields."
 type: blog
 date: 2026-10-29
-lastModified: 2026-11-26
+lastModified: 2026-12-04
 search:
   tags: ["SendGrid", "Migration", "TypeScript"]
 ---
 
-People leave SendGrid for two reasons. Twilio [retired the free plan in May 2025](https://www.twilio.com/en-us/changelog/sendgrid-free-plan), so even a side project now pays from $19.95 a month after the 60-day trial. The other reason is deliverability or support trouble, which this page can't measure for you. Either way, picking a provider is the easy part. The hard part is switching without a rewrite and without losing mail during the cutover.
+The largest free plans among SendGrid alternatives are Brevo (300 emails a day), Resend (3,000 a month, at most 100 a day) and Mailgun (100 a day). For paid sending, MailerSend's $7 Hobby plan is the cheapest small plan, Amazon SES is the cheapest at volume, Postmark suits transactional-only mail, Mailgun and Brevo accept every SendGrid field Email SDK models, and Lettermint keeps data in the EU.
 
-This post covers what to check in a replacement, a short sourced comparison, and a migration that keeps SendGrid as the fallback until the new provider has proven itself. It ends with complete code that passes its own tests.
+People leave SendGrid for two reasons. Twilio [retired the free plan in May 2025](https://www.twilio.com/en-us/changelog/sendgrid-free-plan), so even a side project now pays from $19.95 a month after the 60-day trial. The other reason is deliverability or support trouble, which this page can't measure for you. Either way, picking a provider is the easy part. The hard part is switching without a rewrite and without losing mail during the cutover. With [Email SDK](/docs/getting-started/quickstart) you can keep SendGrid as the fallback until the new provider has proven itself.
+
+This post covers what to check in a replacement, a short sourced comparison, and that migration. It ends with complete code that passes its own tests.
 
 ## What to look for in a replacement
 
 Read your current SendGrid integration before you read any pricing page. The fields you actually send decide which providers can take over without code changes.
 
 - **Fields your code sends.** SendGrid takes `custom_args`, multiple `categories`, and `send_at`. Not every provider has all three. The table below shows which ones survive the move.
-- **Price at your volume.** Free tiers range from none to 3,000 emails a month. Compare the plan you'll be on in six months, not the free one.
+- **Price at your volume.** Free plans range from none to 300 emails a day. Compare the plan you'll be on in six months, not the free one.
 - **Log retention.** SendGrid Essentials keeps 3 days of searchable email activity. If support needs to answer "did this user get the email?", check how far back the new provider goes.
 - **Duplicate protection.** A provider with native idempotency keys can safely retry a request that timed out. Without them, a retry can send the same email twice.
 - **Templates.** SendGrid dynamic templates live in your SendGrid account. No other provider can render them, so plan to move rendering into your code.
@@ -25,52 +27,58 @@ Read your current SendGrid integration before you read any pricing page. The fie
 
 ## The realistic options
 
-Every price below comes from the provider's own pricing page, checked October 29, 2026. Prices change, so follow the link before you commit.
+Every price below comes from the provider's own pricing page, checked December 4, 2026. Prices change, so follow the link before you commit.
 
-| Provider                                                                    | Free tier                                                                                      | Entry paid plan                                                | Retention on entry plan         |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------- |
-| [SendGrid](https://www.twilio.com/en-us/products/email-api/pricing) (today) | 60-day trial, 100 emails/day                                                                   | Essentials from $19.95/mo                                      | 3 days of email activity        |
-| [Postmark](https://postmarkapp.com/pricing)                                 | 100 emails/month, doesn't expire                                                               | Basic $15/mo for 10,000, then $1.80 per 1,000                  | 45 days                         |
-| [Mailgun](https://www.mailgun.com/pricing/)                                 | 100 emails/day                                                                                 | Basic from $15/mo (10,000 emails)                              | 1 day of logs (5 on Foundation) |
-| [Amazon SES](https://aws.amazon.com/ses/pricing/)                           | No SES free tier for new accounts since July 2026; new AWS customers get up to $200 in credits | Essentials plan $0.16 per 1,000, or à la carte $0.10 per 1,000 | Up to your own logging setup    |
-| [Resend](https://resend.com/pricing)                                        | 3,000 emails/month, 100/day                                                                    | Pro $20/mo for 50,000, then $0.90 per 1,000                    | 30 days of emails and logs      |
-| [Lettermint](https://lettermint.co/pricing)                                 | 300 emails/month                                                                               | Starter €10/mo for 10,000                                      | 28 days of message history      |
+| Best for                                                                                  | Free plan                                                                                      | Entry paid plan                                                | Retention on entry plan         |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------- |
+| [SendGrid](https://www.twilio.com/en-us/products/email-api/pricing) (today)               | 60-day trial, 100 emails/day                                                                   | Essentials from $19.95/mo                                      | 3 days of email activity        |
+| [Brevo](https://www.brevo.com/pricing/) for a free plan that keeps every SendGrid field   | 300 emails/day once Brevo approves your account                                                | Starter $9/mo from 5,000 emails                                | Unlimited transactional logs    |
+| [Resend](https://resend.com/pricing) for a free plan with native idempotency keys         | 3,000 emails/month, 100/day                                                                    | Pro $20/mo for 50,000, then $0.90 per 1,000                    | 30 days of emails and logs      |
+| [MailerSend](https://www.mailersend.com/pricing) for a small paid plan                    | 500 emails/month                                                                               | Hobby $7/mo for 5,000                                          | 1 day of activity data         |
+| [Postmark](https://postmarkapp.com/pricing) for transactional-only mail with long history | 100 emails/month, doesn't expire                                                               | Basic $15/mo for 10,000, then $1.80 per 1,000                  | 45 days                         |
+| [Mailgun](https://www.mailgun.com/pricing/) for the closest feature match                 | 100 emails/day                                                                                 | Basic from $15/mo (10,000 emails)                              | 1 day of logs (5 on Foundation) |
+| [Amazon SES](https://aws.amazon.com/ses/pricing/) for the lowest price at volume          | No SES free tier for new accounts since July 2026; new AWS customers get up to $200 in credits | Essentials plan $0.16 per 1,000, or à la carte $0.10 per 1,000 | Up to your own logging setup    |
+| [Lettermint](https://lettermint.co/pricing) for EU-only data processing                   | 300 emails/month                                                                               | Starter €10/mo for 10,000                                      | 28 days of message history      |
+
+Disclosure: Resend and Lettermint sponsor Email SDK. For SendGrid's own plans and overage, see [SendGrid pricing](/blog/sendgrid-pricing).
+
+**Brevo** has the largest free plan here. Its free plan sends up to 300 emails a day through the same API and SMTP as its paid plans, and Brevo [lists unlimited log retention for transactional email](https://www.brevo.com/pricing/) on every plan. It takes every message field Email SDK models, including metadata and scheduled sends. The SDK's Brevo adapter doesn't send idempotency keys, so a retried request can send twice.
+
+**Resend** has a 3,000-a-month free plan (at most 100 a day) and native idempotency keys. It doesn't take per-message metadata, so `custom_args` need another home.
+
+**MailerSend** has a 500-a-month free plan and a $7 Hobby plan for 5,000 emails, the cheapest paid step in this table. Free and Hobby keep one day of activity data; see [MailerSend pricing](/blog/mailersend-pricing) for the larger plans. It doesn't take per-message metadata.
 
 **Postmark** is the usual pick for transactional-only mail. It has no tier between 100 and 10,000 emails a month, so a small app pays $15 from day one.
 
-**Mailgun** is closest to SendGrid in features and supports every message field the SDK models. It's the lowest-effort swap, though Basic keeps only a day of logs.
+**Mailgun** is closest to SendGrid in features and supports every message field the SDK models. It's a low-effort swap, though Basic keeps only a day of logs.
 
-**Amazon SES** is cheapest at volume, and you manage more yourself: bounce handling, reputation, and logging through configuration sets. AWS [moved new accounts to pricing plans](https://aws.amazon.com/blogs/messaging-and-targeting/introducing-amazon-simple-email-service-ses-pricing-plans/) on July 21, 2026, and the old 3,000-message SES free tier doesn't apply to them.
+**Amazon SES** is cheapest at volume, and you manage more yourself: bounce handling, reputation, and logging through configuration sets. AWS [moved new accounts to pricing plans](https://aws.amazon.com/blogs/messaging-and-targeting/introducing-amazon-simple-email-service-ses-pricing-plans/) on July 21, 2026, and the old 3,000-message SES free tier doesn't apply to them. [Amazon SES pricing](/blog/amazon-ses-pricing) has the cost at each volume.
 
-**Resend** has the largest free tier here and native idempotency keys. It doesn't take per-message metadata, so `custom_args` need another home.
-
-**Lettermint** processes and stores email data only in the EU, which matters if you need EU data residency. It also has native idempotency keys.
+**Lettermint** [processes and stores email data only in the EU](https://lettermint.co/european-email), which matters if you need EU data residency. It also has native idempotency keys.
 
 ### Which SendGrid fields survive the move
 
 SendGrid supports all eight message fields that Email SDK models. This table comes from the SDK's adapter declarations and shows what each alternative can receive. A "No" means the SDK rejects that message before sending instead of silently dropping the field.
 
-| Field                     | SendGrid | Postmark              | Mailgun | Amazon SES | Resend | Lettermint            |
-| ------------------------- | -------- | --------------------- | ------- | ---------- | ------ | --------------------- |
-| CC, BCC, reply-to         | Yes      | Yes                   | Yes     | Yes        | Yes    | Yes                   |
-| Custom headers            | Yes      | Yes                   | Yes     | Yes        | Yes    | Yes                   |
-| Attachments               | Yes      | Yes                   | Yes     | Yes        | Yes    | Yes                   |
-| Tags                      | Yes      | Yes (one per message) | Yes     | Yes        | Yes    | Yes (one per message) |
-| Metadata (`custom_args`)  | Yes      | Yes                   | Yes     | No         | No     | Yes                   |
-| Scheduled send (`sendAt`) | Yes      | No                    | Yes     | No         | Yes    | No                    |
-| Native idempotency        | No       | No                    | No      | No         | Yes    | Yes                   |
+| Field                     | SendGrid | Brevo | Resend | MailerSend | Postmark              | Mailgun | Amazon SES | Lettermint            |
+| ------------------------- | -------- | ----- | ------ | ---------- | --------------------- | ------- | ---------- | --------------------- |
+| CC, BCC, reply-to         | Yes      | Yes   | Yes    | Yes        | Yes                   | Yes     | Yes        | Yes                   |
+| Custom headers            | Yes      | Yes   | Yes    | Yes        | Yes                   | Yes     | Yes        | Yes                   |
+| Attachments               | Yes      | Yes   | Yes    | Yes        | Yes                   | Yes     | Yes        | Yes                   |
+| Tags                      | Yes      | Yes   | Yes    | Yes        | Yes (one per message) | Yes     | Yes        | Yes (one per message) |
+| Metadata (`custom_args`)  | Yes      | Yes   | No     | No         | Yes                   | Yes     | No         | Yes                   |
+| Scheduled send (`sendAt`) | Yes      | Yes   | Yes    | Yes        | No                    | Yes     | No         | No                    |
+| Native idempotency        | No       | No    | Yes    | No         | No                    | No      | No         | Yes                   |
 
-The full matrix lives on the [field support page](/docs/adapters/field-support). Adapter details are on the [Postmark](/docs/adapters/postmark), [Mailgun](/docs/adapters/mailgun), [Amazon SES](/docs/adapters/ses), [Resend](/docs/adapters/resend), and [Lettermint](/docs/adapters/lettermint) pages. For a head-to-head, see [Postmark vs SendGrid](/compare/postmark-vs-sendgrid), [SendGrid vs Mailgun](/compare/sendgrid-vs-mailgun), [Resend vs SendGrid](/compare/resend-vs-sendgrid), or [SendGrid vs SES](/compare/sendgrid-vs-ses).
+The full matrix lives on the [field support page](/docs/adapters/field-support). Adapter details are on the [Brevo](/docs/adapters/brevo), [MailerSend](/docs/adapters/mailersend), [Postmark](/docs/adapters/postmark), [Mailgun](/docs/adapters/mailgun), [Amazon SES](/docs/adapters/ses), [Resend](/docs/adapters/resend), and [Lettermint](/docs/adapters/lettermint) pages. For a head-to-head, see [Postmark vs SendGrid](/compare/postmark-vs-sendgrid), [SendGrid vs Mailgun](/compare/sendgrid-vs-mailgun), [Resend vs SendGrid](/compare/resend-vs-sendgrid), [SendGrid vs Brevo](/compare/sendgrid-vs-brevo), or [SendGrid vs SES](/compare/sendgrid-vs-ses).
 
-## Migrate with SendGrid as the fallback
+## How do I switch from SendGrid without losing email?
 
-The plan below moves to Postmark. Any adapter from the table works the same way: change the import and the options.
-
-Email SDK puts both providers behind one client. SendGrid stays configured as the fallback, and one environment variable decides which provider goes first. Cutover and rollback are both config changes, not new code.
+Put the new provider and SendGrid behind one Email SDK client, let an environment variable pick which one sends first, and keep SendGrid as the fallback until the new provider has handled a week of real traffic.
 
 ### 1. Prepare the new provider
 
-Do this before any code ships. Verify your sending domain in Postmark and publish its DKIM and Return-Path records. Import the suppressions you exported from SendGrid. Keep SendGrid's DNS records in place, because SendGrid still sends whenever it's the primary or the fallback.
+The steps below move to Postmark; any adapter from the table works the same way with its own import and options. Do this before any code ships. Verify your sending domain in Postmark and publish its DKIM and Return-Path records. Import the suppressions you exported from SendGrid. Keep SendGrid's DNS records in place, because SendGrid still sends whenever it's the primary or the fallback.
 
 ### 2. Configure both adapters
 
@@ -86,7 +94,7 @@ Before any request leaves your server, the client checks the message against eve
 
 ### 3. Decide which emails may fail over
 
-A provider can return a 5xx or time out after it already accepted your message. The SDK marks those failures as delivery `unknown`, and by default it stops instead of trying the fallback, because the fallback could send a second copy. The [fallback guide](/docs/concepts/fallbacks-and-retries) explains the rule.
+Since 3.1.0, a definite rejection such as a 401 or 422 is delivery `not_sent` and falls back by default. A provider can also return a 5xx or time out after it already accepted your message. The SDK marks those failures as delivery `unknown`, and by default it stops instead of trying the fallback, because the fallback could send a second copy. The [fallback guide](/docs/concepts/fallbacks-and-retries) explains the rule.
 
 `onUnknownDelivery: "continue"` turns failover on for those failures. That's the right trade for a password reset, where a duplicate is harmless and a missing email locks someone out. It's the wrong trade for a receipt. `src/send.ts` passes `fallback: { adapters: [] }` on the receipt, so a failed receipt throws `EmailRouteError` instead of trying a second provider. That alone doesn't make a later retry safe: an `unknown` failure means the provider may already have sent it. Before your queue retries, look the message up in the provider's logs or delivery webhooks. With a provider that has native idempotency keys (Resend or Lettermint), pass the same `idempotencyKey` on every attempt so the provider can drop a repeat.
 
@@ -303,7 +311,7 @@ describe("SendGrid to Postmark migration example", () => {
 });
 ```
 
-Run it with `bun test src/email.test.ts`. All four tests pass against `@opencoredev/email-sdk` 3.0.1. They prove the routing and the main fields of each provider request. They don't prove delivery, which needs a real send from your own accounts.
+Run it with `bun test src/email.test.ts`. All four tests pass against `@opencoredev/email-sdk` 3.1.0 (re-run December 4, 2026). They prove the routing and the main fields of each provider request. They don't prove delivery, which needs a real send from your own accounts.
 
 ## Related
 

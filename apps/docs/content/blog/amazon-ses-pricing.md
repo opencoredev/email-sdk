@@ -1,14 +1,16 @@
 ---
 title: "Amazon SES Pricing in 2026: Plans and Real Costs"
-description: "Amazon SES pricing, checked November 2026: Essentials at $0.16 per 1,000, a la carte at $0.10, data and add-on fees, cost by volume, and SES vs Resend."
+description: "Amazon SES pricing, checked December 2026: Essentials at $0.16 per 1,000, a la carte at $0.10, data and add-on fees, cost by volume, and SES vs Resend."
+seo:
+  title: "Amazon SES Pricing 2026: $0.16 or $0.10 per 1,000 Emails"
 type: blog
 date: 2026-11-10
-lastModified: 2026-11-17
+lastModified: 2026-12-04
 search:
   tags: ["Amazon SES", "Pricing", "Transactional email"]
 ---
 
-A new Amazon SES account pays $0.16 per 1,000 emails on the Essentials plan, with no monthly fee. You can switch to à la carte pricing at $0.10 per 1,000 at any time. Both add $0.12 per GB of outgoing message data. AWS's pricing page no longer lists the old 3,000-message SES free tier. New AWS customers get up to $200 in AWS Free Tier credits instead, usable on SES and other services within 12 months of opening the account. Every number on this page comes from [aws.amazon.com/ses/pricing](https://aws.amazon.com/ses/pricing/), checked November 2026. Prices change, so confirm them there before you commit.
+A new Amazon SES account pays $0.16 per 1,000 emails on the Essentials plan, with no monthly fee. You can switch to à la carte pricing at $0.10 per 1,000 at any time. Both add $0.12 per GB of outgoing message data. AWS's pricing page no longer lists the old 3,000-message SES free tier. New AWS customers get up to $200 in AWS Free Tier credits instead, usable on SES and other services within 12 months of opening the account. Every number on this page comes from [aws.amazon.com/ses/pricing](https://aws.amazon.com/ses/pricing/), checked December 4, 2026. Prices change, so confirm them there before you commit.
 
 This page covers which pricing applies to your account, what each plan costs, the line items that grow a bill past the headline rate, what SES costs next to Resend and Postmark, and how to keep tests from sending billable email. The code is near the end, under "Send through SES from Node.js".
 
@@ -36,13 +38,13 @@ Every plan includes sending through the API, SMTP or an AWS SDK, plus Virtual De
 
 ## À la carte pricing
 
-À la carte bills each feature separately. These are the lines a transactional sender usually meets ([SES pricing](https://aws.amazon.com/ses/pricing/), checked Nov 2026):
+À la carte bills each feature separately. These are the lines a transactional sender usually meets ([SES pricing](https://aws.amazon.com/ses/pricing/), checked Dec 2026):
 
 | Item                    | Price                                                                 |
 | ----------------------- | --------------------------------------------------------------------- |
 | Outbound email          | $0.10 per 1,000 emails                                                |
 | Outgoing message data   | $0.12 per GB                                                          |
-| VDM SES deliverability  | $0.07 per 1,000 emails (first 10 million)                             |
+| VDM SES deliverability  | $0.07 per 1,000 emails (first 10 million), plus $0.0005 per 1,000 queries after the first 5,000 a month |
 | Dedicated IPs, standard | $24.95 per IP per month                                               |
 | Dedicated IPs, managed  | $15 per month, plus $0.08 per 1,000 emails (first 10 million)         |
 | Global Endpoints        | $0.03 per 1,000 emails, on top of sending                             |
@@ -79,7 +81,9 @@ SES also starts every account in the sandbox: you can send only to verified addr
 
 ## Is SES the cheapest transactional email API?
 
-On the per-email rate, usually yes. Here is the same volume on [Resend](https://resend.com/pricing) and [Postmark](https://postmarkapp.com/pricing), from their own pricing pages (checked Nov 2026), with SES at 32 KB per message:
+From 10,000 emails a month up, yes: SES à la carte at $0.10 per 1,000 costs less than the entry paid plan of Resend, Postmark, SendGrid or Mailgun at the same volume. Below 3,000 a month, Resend's free plan costs nothing and SES doesn't.
+
+Here is the same volume on [Resend](https://resend.com/pricing) and [Postmark](https://postmarkapp.com/pricing), from their own pricing pages (checked Dec 2026), with SES at 32 KB per message:
 
 - **3,000 a month, at most 100 a day:** SES $0.31 à la carte or $0.49 on Essentials. Resend Free is $0. Postmark Basic is $15 (Postmark's free plan stops at 100 a month).
 - **10,000 a month:** SES $1.04 à la carte or $1.64 on Essentials. Resend Pro is $20. Postmark Basic is $15.
@@ -167,7 +171,7 @@ export const email = createEmailClient({
 
 [Retries and fallback](/docs/concepts/fallbacks-and-retries) explains the trade-off, and the [SES adapter reference](/docs/adapters/ses) lists every option, including `sessionToken` for IAM roles and `configurationSetName` for event publishing. [Resend alternatives](/blog/resend-alternatives) walks through a full move to SES with Resend kept as the fallback.
 
-The code on this page was typechecked against `@opencoredev/email-sdk` 3.0.1, and the test ran with `bun test`. No real email was sent.
+The code on this page was typechecked against `@opencoredev/email-sdk` 3.1.0 on December 4, 2026, and the test ran with `bun test`. No real email was sent.
 
 ## FAQ
 
