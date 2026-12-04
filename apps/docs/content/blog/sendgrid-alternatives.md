@@ -21,7 +21,7 @@ Read your current SendGrid integration before you read any pricing page. The fie
 - **Fields your code sends.** SendGrid takes `custom_args`, multiple `categories`, and `send_at`. Not every provider has all three. The table below shows which ones survive the move.
 - **Price at your volume.** Free plans range from none to 300 emails a day. Compare the plan you'll be on in six months, not the free one.
 - **Log retention.** SendGrid Essentials keeps 3 days of searchable email activity. If support needs to answer "did this user get the email?", check how far back the new provider goes.
-- **Duplicate protection.** With idempotency keys, a retry of a timed-out request to the same provider, with the same key and body inside the key window, doesn't send twice. Without them, a retry can send the same email twice.
+- **Duplicate protection.** With idempotency keys, a retry of a timed-out request to the same Resend team or Lettermint project, with the same key and body inside the key window, doesn't send twice. Without them, a retry can send the same email twice.
 - **Templates.** SendGrid dynamic templates live in your SendGrid account. No other provider can render them, so plan to move rendering into your code.
 - **Suppressions.** Export your [bounces, blocks, and spam reports](https://www.twilio.com/docs/sendgrid/ui/sending-email/index-suppressions) and import them into the new provider. Otherwise your first week of sends hits addresses SendGrid already knew to skip.
 
@@ -62,7 +62,7 @@ SendGrid supports all eight message fields that Email SDK models. This table com
 
 | Field                     | SendGrid | Brevo | Resend | MailerSend | Postmark              | Mailgun | Amazon SES | Lettermint            |
 | ------------------------- | -------- | ----- | ------ | ---------- | --------------------- | ------- | ---------- | --------------------- |
-| CC, BCC, reply-to         | Yes      | Yes (one reply-to) | Yes    | Yes        | Yes                   | Yes     | Yes        | Yes                   |
+| CC, BCC, reply-to         | Yes      | Yes (one reply-to) | Yes    | Yes (one reply-to) | Yes                   | Yes     | Yes        | Yes                   |
 | Custom headers            | Yes      | Yes   | Yes    | Professional or Enterprise plan | Yes                   | Yes     | Yes        | Yes                   |
 | Attachments               | Yes      | Yes   | Yes    | Yes        | Yes                   | Yes     | Yes        | Yes                   |
 | Tags                      | Yes      | Yes   | Yes    | Yes        | Yes (one per message) | Yes     | Yes        | Yes (one per message) |
@@ -96,7 +96,7 @@ Before any request leaves your server, the client checks the message against eve
 
 Since 3.1.0, a definite rejection such as a 401 or 422 is delivery `not_sent` and falls back by default, as long as no earlier attempt on that send ended `unknown`. A provider can also return a 5xx or time out after it already accepted your message. The SDK marks those failures as delivery `unknown`, and by default it stops instead of trying the fallback, because the fallback could send a second copy. The [fallback guide](/docs/concepts/fallbacks-and-retries) explains the rule.
 
-`onUnknownDelivery: "continue"` turns failover on for those failures. That's the right trade for a password reset, where a duplicate is harmless and a missing email locks someone out. It's the wrong trade for a receipt. `src/send.ts` passes `fallback: { adapters: [] }` on the receipt, so a failed receipt throws `EmailRouteError` instead of trying a second provider. That alone doesn't make a later retry safe: an `unknown` failure means the provider may already have sent it. Before your queue retries, look the message up in the provider's logs or delivery webhooks. With a provider whose adapter sends idempotency keys (Resend or Lettermint), a retry of the same request body with the same `idempotencyKey`, to the same Resend account or Lettermint project within 24 hours, lets the provider drop a repeat. It doesn't protect a send that moves to a different provider.
+`onUnknownDelivery: "continue"` turns failover on for those failures. That's the right trade for a password reset, where a duplicate is harmless and a missing email locks someone out. It's the wrong trade for a receipt. `src/send.ts` passes `fallback: { adapters: [] }` on the receipt, so a failed receipt throws `EmailRouteError` instead of trying a second provider. That alone doesn't make a later retry safe: an `unknown` failure means the provider may already have sent it. Before your queue retries, look the message up in the provider's logs or delivery webhooks. With a provider whose adapter sends idempotency keys (Resend or Lettermint), a retry of the same request body with the same `idempotencyKey`, to the same Resend team or Lettermint project within 24 hours, lets the provider drop a repeat. It doesn't protect a send that moves to a different provider.
 
 ### 4. Cut over
 

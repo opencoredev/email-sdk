@@ -55,7 +55,7 @@ Every plan includes sending through the API, SMTP or an AWS SDK, plus Virtual De
 
 ## What SES costs at your volume
 
-This table applies the published rates assuming 32 KB of billable attachment data per email, the size AWS uses in its own examples, with no add-ons and no credits:
+This table applies the published rates assuming 32 KB of billable attachment data per email (our assumption; AWS's own examples use 32 KB messages), with no add-ons and no credits:
 
 | Emails per month | Essentials | À la carte |
 | ---------------- | ---------- | ---------- |
@@ -81,7 +81,7 @@ SES also starts every account in the sandbox: you can send only to verified addr
 
 ## Is SES the cheapest transactional email API?
 
-Against Resend, Postmark, SendGrid and Mailgun at the volumes below, yes: from 10,000 emails a month, SES à la carte at $0.10 per 1,000 costs less than each one's entry paid plan. Some cloud providers price lower, so this isn't the lowest rate on the market. Resend's free plan covers up to 3,000 emails a month (at most 100 a day) at no cost, which SES doesn't.
+Against Resend, Postmark, SendGrid and Mailgun at the volumes below, yes: from 10,000 emails a month, SES à la carte at $0.10 per 1,000 costs less than each one's published paid pricing at the same volume. Some cloud providers price lower, so this isn't the lowest rate on the market. Resend's free plan covers up to 3,000 emails a month (at most 100 a day) at no cost, which SES doesn't.
 
 Here is the same volume on [Resend](https://resend.com/pricing) and [Postmark](https://postmarkapp.com/pricing), from their own pricing pages (checked Dec 2026), with SES at 32 KB of billable attachment data per email:
 
