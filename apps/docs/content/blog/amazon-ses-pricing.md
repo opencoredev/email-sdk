@@ -55,7 +55,7 @@ Every plan includes sending through the API, SMTP or an AWS SDK, plus Virtual De
 
 ## What SES costs at your volume
 
-This table applies the published rates assuming 32 KB of billable data per email, the size AWS uses in its own examples, with no add-ons and no credits:
+This table applies the published rates assuming 32 KB of billable attachment data per email, the size AWS uses in its own examples, with no add-ons and no credits:
 
 | Emails per month | Essentials | À la carte |
 | ---------------- | ---------- | ---------- |
@@ -73,7 +73,7 @@ The rate per 1,000 is rarely the whole bill. Check these before you budget:
 - **Recipients, not messages.** Every address in To, Cc and Bcc counts as one email.
 - **Test sends.** Emails to the SES mailbox simulator are billed at the outbound rate, so a test suite that sends through SES costs money on every run.
 - **Dedicated IPs.** A standard dedicated IP is $24.95 a month, more than the sending charge for 150,000 emails on Essentials. Shared IPs are the default, and most transactional senders don't need their own.
-- **Inbound and Mail Manager.** Receiving costs $0.10 per 1,000 plus chunk fees. On Essentials and Pro, a Mail Manager open ingress endpoint is $50 a month (Enterprise includes one per account and region), and AWS keeps charging while it's "Closed". Delete it to stop the charge.
+- **Inbound and Mail Manager.** Standard SES receiving costs $0.10 per 1,000 plus chunk fees; Mail Manager processing is priced separately. On Essentials and Pro, a Mail Manager open ingress endpoint is $50 a month (Enterprise includes one per account and region), and AWS keeps charging while it's "Closed". Delete it to stop the charge.
 - **Other AWS services.** SES publishes bounces, complaints and deliveries through configuration-set event destinations such as SNS, EventBridge, Firehose or CloudWatch. Those services and any S3 storage for received mail bill separately.
 - **Regions.** Plans, dedicated IPs and Mail Manager endpoints are per region, so a second region repeats those fixed costs.
 
@@ -81,9 +81,9 @@ SES also starts every account in the sandbox: you can send only to verified addr
 
 ## Is SES the cheapest transactional email API?
 
-Against the developer-focused APIs on this site, yes from 10,000 emails a month up: SES à la carte at $0.10 per 1,000 costs less than the entry paid plan of Resend, Postmark, SendGrid or Mailgun at the same volume. Some cloud providers price lower, so this isn't the lowest rate on the market. Resend's free plan covers up to 3,000 emails a month (at most 100 a day) at no cost, which SES doesn't.
+Against Resend, Postmark, SendGrid and Mailgun at the volumes below, yes: from 10,000 emails a month, SES à la carte at $0.10 per 1,000 costs less than each one's entry paid plan. Some cloud providers price lower, so this isn't the lowest rate on the market. Resend's free plan covers up to 3,000 emails a month (at most 100 a day) at no cost, which SES doesn't.
 
-Here is the same volume on [Resend](https://resend.com/pricing) and [Postmark](https://postmarkapp.com/pricing), from their own pricing pages (checked Dec 2026), with SES at 32 KB per message:
+Here is the same volume on [Resend](https://resend.com/pricing) and [Postmark](https://postmarkapp.com/pricing), from their own pricing pages (checked Dec 2026), with SES at 32 KB of billable attachment data per email:
 
 - **3,000 a month, at most 100 a day:** SES $0.31 à la carte or $0.49 on Essentials. Resend Free is $0. Postmark Basic is $15 (Postmark's free plan stops at 100 a month).
 - **10,000 a month:** SES $1.04 à la carte or $1.64 on Essentials. Resend Pro is $20. Postmark Basic is $15.
@@ -146,7 +146,7 @@ Run it with `NODE_ENV=test bun test`. No request reaches AWS, so the run costs n
 
 ## A second provider when SES throttles
 
-When you pass your SES sending rate, the API answers `429`. The SES adapter reports a `429`, a network error or a 5xx as delivery `"unknown"`, because SES may already have accepted the message. A definite rejection such as a `400` or `403` is `"not_sent"` and falls back by default. The default `onUnknownDelivery: "stop"` throws on an unknown failure instead of trying the fallback. To let a throttled password reset go out through another provider, opt in and accept that an uncertain failure could send it twice:
+When you pass your SES sending rate, SES rejects the request with a `429`. The SES adapter still reports a `429`, like a network error or a 5xx, as delivery `"unknown"`, to stay on the safe side. A definite rejection such as a `400` or `403` is `"not_sent"` and falls back by default, unless an earlier attempt on the same send already ended `"unknown"`. The default `onUnknownDelivery: "stop"` throws on an unknown failure instead of trying the fallback. To let a throttled password reset go out through another provider, opt in and accept that an uncertain failure could send it twice:
 
 `email-with-fallback.ts`:
 
