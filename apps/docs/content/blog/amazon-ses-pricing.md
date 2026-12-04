@@ -1,16 +1,18 @@
 ---
 title: "Amazon SES Pricing in 2026: Plans and Real Costs"
-description: "Amazon SES pricing, checked November 2026: Essentials at $0.16 per 1,000, a la carte at $0.10, data and add-on fees, cost by volume, and SES vs Resend."
+description: "Amazon SES pricing, checked December 2026: Essentials at $0.16 per 1,000, a la carte at $0.10, data and add-on fees, cost by volume, and SES vs Resend."
+seo:
+  title: "Amazon SES Pricing 2026: $0.16 or $0.10 per 1,000 Emails"
 type: blog
 date: 2026-11-10
-lastModified: 2026-11-17
+lastModified: 2026-12-04
 search:
   tags: ["Amazon SES", "Pricing", "Transactional email"]
 ---
 
-A new Amazon SES account pays $0.16 per 1,000 emails on the Essentials plan, with no monthly fee. You can switch to à la carte pricing at $0.10 per 1,000 at any time. Both add $0.12 per GB of outgoing message data. AWS's pricing page no longer lists the old 3,000-message SES free tier. New AWS customers get up to $200 in AWS Free Tier credits instead, usable on SES and other services within 12 months of opening the account. Every number on this page comes from [aws.amazon.com/ses/pricing](https://aws.amazon.com/ses/pricing/), checked November 2026. Prices change, so confirm them there before you commit.
+A new Amazon SES account pays $0.16 per 1,000 emails on the Essentials plan, with no monthly fee. You can switch to à la carte pricing at $0.10 per 1,000 at any time. Both add $0.12 per GB of attachment data you send. AWS's pricing page no longer lists the old 3,000-message SES free tier. New AWS customers get up to $200 in AWS Free Tier credits instead, usable on SES and other services. The AWS Free plan lasts six months or until the credits run out; credits left when you move to a paid plan apply until 12 months after the account opened. Every number on this page comes from [aws.amazon.com/ses/pricing](https://aws.amazon.com/ses/pricing/), checked December 4, 2026. Prices change, so confirm them there before you commit.
 
-This page covers which pricing applies to your account, what each plan costs, the line items that grow a bill past the headline rate, what SES costs next to Resend and Postmark, and how to keep tests from sending billable email. The code is near the end, under "Send through SES from Node.js".
+This page covers which pricing applies to your account, what each plan costs, the line items that grow a bill past the headline rate, what SES costs next to Resend and Postmark, and how to keep tests from sending billable email. The code is near the end, under "Send through SES from Node.js". To compare SES with other providers at the same volumes, see [Email API pricing compared](/blog/email-api-pricing).
 
 ## Which pricing applies to you
 
@@ -36,13 +38,13 @@ Every plan includes sending through the API, SMTP or an AWS SDK, plus Virtual De
 
 ## À la carte pricing
 
-À la carte bills each feature separately. These are the lines a transactional sender usually meets ([SES pricing](https://aws.amazon.com/ses/pricing/), checked Nov 2026):
+À la carte bills each feature separately. These are the lines a transactional sender usually meets ([SES pricing](https://aws.amazon.com/ses/pricing/), checked Dec 2026):
 
 | Item                    | Price                                                                 |
 | ----------------------- | --------------------------------------------------------------------- |
 | Outbound email          | $0.10 per 1,000 emails                                                |
-| Outgoing message data   | $0.12 per GB                                                          |
-| VDM SES deliverability  | $0.07 per 1,000 emails (first 10 million)                             |
+| Outgoing attachment data | $0.12 per GB                                                         |
+| VDM SES deliverability  | $0.07 per 1,000 emails (first 10 million), plus $0.0005 per 1,000 queries after the first 5,000 a month |
 | Dedicated IPs, standard | $24.95 per IP per month                                               |
 | Dedicated IPs, managed  | $15 per month, plus $0.08 per 1,000 emails (first 10 million)         |
 | Global Endpoints        | $0.03 per 1,000 emails, on top of sending                             |
@@ -53,7 +55,7 @@ Every plan includes sending through the API, SMTP or an AWS SDK, plus Virtual De
 
 ## What SES costs at your volume
 
-This table applies the published rates to messages averaging 32 KB, the size AWS uses in its own examples, with no add-ons and no credits:
+This table applies the published rates assuming 32 KB of billable attachment data per email (our assumption; AWS's own examples use 32 KB messages), with no add-ons and no credits:
 
 | Emails per month | Essentials | À la carte |
 | ---------------- | ---------- | ---------- |
@@ -71,7 +73,7 @@ The rate per 1,000 is rarely the whole bill. Check these before you budget:
 - **Recipients, not messages.** Every address in To, Cc and Bcc counts as one email.
 - **Test sends.** Emails to the SES mailbox simulator are billed at the outbound rate, so a test suite that sends through SES costs money on every run.
 - **Dedicated IPs.** A standard dedicated IP is $24.95 a month, more than the sending charge for 150,000 emails on Essentials. Shared IPs are the default, and most transactional senders don't need their own.
-- **Inbound and Mail Manager.** Receiving costs $0.10 per 1,000 plus chunk fees. A Mail Manager open or mTLS ingress endpoint is $50 a month, and AWS keeps charging while it's "Closed". Delete it to stop the charge.
+- **Inbound and Mail Manager.** Standard SES receiving costs $0.10 per 1,000 plus chunk fees; Mail Manager processing is priced separately. On Essentials and Pro, a Mail Manager open ingress endpoint is $50 a month (Enterprise includes one per account and region), and AWS keeps charging while it's "Closed". Delete it to stop the charge.
 - **Other AWS services.** SES publishes bounces, complaints and deliveries through configuration-set event destinations such as SNS, EventBridge, Firehose or CloudWatch. Those services and any S3 storage for received mail bill separately.
 - **Regions.** Plans, dedicated IPs and Mail Manager endpoints are per region, so a second region repeats those fixed costs.
 
@@ -79,7 +81,9 @@ SES also starts every account in the sandbox: you can send only to verified addr
 
 ## Is SES the cheapest transactional email API?
 
-On the per-email rate, usually yes. Here is the same volume on [Resend](https://resend.com/pricing) and [Postmark](https://postmarkapp.com/pricing), from their own pricing pages (checked Nov 2026), with SES at 32 KB per message:
+Against Resend, Postmark, SendGrid and Mailgun at the volumes below, yes: from 10,000 emails a month, SES à la carte at $0.10 per 1,000 costs less than each one's published paid pricing at the same volume. Some cloud providers price lower, so this isn't the lowest rate on the market. Resend's free plan covers up to 3,000 emails a month (at most 100 a day) at no cost, which SES doesn't.
+
+Here is the same volume on [Resend](https://resend.com/pricing) and [Postmark](https://postmarkapp.com/pricing), from their own pricing pages (checked Dec 2026), with SES at 32 KB of billable attachment data per email:
 
 - **3,000 a month, at most 100 a day:** SES $0.31 à la carte or $0.49 on Essentials. Resend Free is $0. Postmark Basic is $15 (Postmark's free plan stops at 100 a month).
 - **10,000 a month:** SES $1.04 à la carte or $1.64 on Essentials. Resend Pro is $20. Postmark Basic is $15.
@@ -142,7 +146,7 @@ Run it with `NODE_ENV=test bun test`. No request reaches AWS, so the run costs n
 
 ## A second provider when SES throttles
 
-When you pass your SES sending rate, the API answers `429`. The SES adapter reports a `429`, a network error or a 5xx as delivery `"unknown"`, because SES may already have accepted the message. A definite rejection such as a `400` or `403` is `"not_sent"` and falls back by default. The default `onUnknownDelivery: "stop"` throws on an unknown failure instead of trying the fallback. To let a throttled password reset go out through another provider, opt in and accept that an uncertain failure could send it twice:
+When you pass your SES sending rate, SES rejects the request with a `429`. The SES adapter still reports a `429`, like a network error or a 5xx, as delivery `"unknown"`, to stay on the safe side. A definite rejection such as a `400` or `403` is `"not_sent"` and falls back by default, unless an earlier attempt on the same send already ended `"unknown"`. The default `onUnknownDelivery: "stop"` throws on an unknown failure instead of trying the fallback. To let a throttled password reset go out through another provider, opt in and accept that an uncertain failure could send it twice:
 
 `email-with-fallback.ts`:
 
@@ -167,13 +171,13 @@ export const email = createEmailClient({
 
 [Retries and fallback](/docs/concepts/fallbacks-and-retries) explains the trade-off, and the [SES adapter reference](/docs/adapters/ses) lists every option, including `sessionToken` for IAM roles and `configurationSetName` for event publishing. [Resend alternatives](/blog/resend-alternatives) walks through a full move to SES with Resend kept as the fallback.
 
-The code on this page was typechecked against `@opencoredev/email-sdk` 3.0.1, and the test ran with `bun test`. No real email was sent.
+The code on this page was typechecked against `@opencoredev/email-sdk` 3.1.0 on December 4, 2026, and the test ran with `bun test`. No real email was sent.
 
 ## FAQ
 
-**How much does Amazon SES cost per 1,000 emails?** $0.16 on the Essentials plan, which new accounts start on, or $0.10 on à la carte pricing. Both add $0.12 per GB of message data.
+**How much does Amazon SES cost per 1,000 emails?** $0.16 on the Essentials plan, which new accounts start on, or $0.10 on à la carte pricing. Both add $0.12 per GB of attachment data.
 
-**Is Amazon SES free?** Not for new accounts. AWS's pricing page lists no SES free tier. New AWS customers get up to $200 in Free Tier credits that also cover SES, and they expire 12 months after the account opens.
+**Is Amazon SES free?** Not for new accounts. AWS's pricing page lists no SES free tier. New AWS customers get up to $200 in Free Tier credits that also cover SES. The Free plan ends after six months or when the credits run out, and credits left on a paid plan expire 12 months after the account opens.
 
 **Can I go back to $0.10 per 1,000 after being put on Essentials?** Yes. If Essentials was applied by default, your first switch to à la carte takes effect immediately.
 
