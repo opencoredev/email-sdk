@@ -15,33 +15,33 @@ Start by deciding which of two requirements you have, because they lead to diffe
 
 ## Data in the EU, or a European company?
 
-- **Data residency** is about where messages, logs and suppression lists are stored and processed. Mailgun's EU region and SendGrid's EU subusers answer this one.
+- **Data residency** is about where messages, logs and suppression lists are stored and processed. Mailgun's EU region and SendGrid's EU subusers are built for this, with limits: Twilio's FAQ says SendGrid stores EU data in the EU, but [some processing, such as retrieval, support requests and engineering troubleshooting, can happen outside it](https://www.twilio.com/docs/sendgrid/data-residency/faq). If you need EU-only processing, check each provider's terms and subprocessor list.
 - **A European provider** is about which company holds your data and which country's law it answers to. Moving your data to an EU region doesn't change the company you signed with. Lettermint's own page argues that ["a provider owned or controlled from the US falls under the CLOUD Act, wherever its servers stand"](https://lettermint.co/european-email).
 
 Which one you need is a question for your privacy policy, your customers' contracts or your DPO, not for a pricing page.
 
 ## European email APIs compared
 
-Each "Data location" cell quotes or paraphrases the provider's own page, checked December 6, 2026. Free plans were checked the same week.
+Each "Data location" cell quotes or paraphrases the provider's own page, checked December 6, 2026. Free plans link to each provider's pricing page, checked December 4 to 6, 2026.
 
-| Provider                                                         | Data location, per the provider                                   | Free plan                        |
+| Provider                                                         | Data location                                                     | Free plan                        |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------- |
-| [Lettermint](https://lettermint.co/european-email)               | Email data processed and stored only in the EU                    | 300 emails/month                 |
-| [Brevo](https://www.brevo.com/)                                  | "Hosted in the EU"                                                | 300 emails/day after approval    |
-| [Scaleway](https://www.scaleway.com/en/transactional-email/)     | Regional API; Email SDK defaults to `fr-par` (Paris)              | See Scaleway's pricing page      |
-| [Lettr](https://lettr.com/)                                      | "Account data stored in the EU"                                   | 3,000 emails/month               |
-| [Mailgun EU region](https://www.mailgun.com/about/regions/)      | Message data, events and backups stored in the EU; account global | 100 emails/day                   |
-| [SendGrid EU](https://www.twilio.com/docs/sendgrid/data-residency/faq) | EU subuser on a dedicated EU IP                              | None (60-day trial)              |
+| [Lettermint](https://lettermint.co/european-email)               | Email data processed and stored only in the EU                    | [300 emails/month](https://lettermint.co/pricing) |
+| [Brevo](https://www.brevo.com/)                                  | "Hosted in the EU"                                                | [300 emails/day after approval](https://www.brevo.com/pricing/) |
+| [Scaleway](https://www.scaleway.com/en/transactional-email-tem/) | Regional API; Email SDK defaults to `fr-par` (Paris)              | [See Scaleway pricing](https://www.scaleway.com/en/pricing/managed-services/) |
+| [Lettr](https://lettr.com/)                                      | "Account data stored in the EU"                                   | [3,000 emails/month](https://lettr.com/pricing/) |
+| [Mailgun EU region](https://www.mailgun.com/about/regions/)      | Message data, events and backups stored in the EU; account global | [100 emails/day](https://www.mailgun.com/pricing/) |
+| [SendGrid EU](https://www.twilio.com/docs/sendgrid/data-residency/faq) | EU subuser on a dedicated EU IP                              | [None](https://www.twilio.com/en-us/products/email-api/pricing); EU needs a dedicated IP (Pro or Premier) |
 
 Disclosure: Lettermint and Lettr sponsor Email SDK.
 
-**Lettermint** is [Lettermint B.V., based in the Netherlands](https://lettermint.co/european-email). It says it processes and stores email data only in the EU, keeps backups with a separate provider in Germany, and uses no Amazon, Google or Microsoft infrastructure. Paid plans start at [€10 a month for 10,000 emails](https://lettermint.co/pricing). Through Email SDK it takes CC, BCC, reply-to, headers, attachments, one tag and metadata, and it supports idempotency keys. It has no scheduled sending.
+**Lettermint** is [Lettermint B.V., based in the Netherlands](https://lettermint.co/european-email). It says it processes and stores email data only in the EU, keeps backups with a separate provider in Germany, and uses no Amazon, Google or Microsoft infrastructure. Paid plans start at [€10 a month for 10,000 emails](https://lettermint.co/pricing). Through Email SDK it takes CC, BCC, reply-to, headers, attachments, one tag and metadata, and it supports idempotency keys. Lettermint [schedules sends on its Growth and Pro plans](https://lettermint.co/docs/platform/emails/scheduling), but Email SDK's Lettermint adapter doesn't take `sendAt` yet.
 
-**Brevo** is a Paris company ([Brevo SAS, Paris trade register](https://www.brevo.com/legal/termsofuse/)) whose site describes its platform as hosted in the EU. It has the largest free plan in this list (see [Brevo pricing](https://www.brevo.com/pricing/)), and it accepts every message field Email SDK models, including scheduled sends, with two differences from SendGrid: one reply-to address per message, and the SDK sends `metadata` to Brevo as template `params`, which don't behave like SendGrid `custom_args`.
+**Brevo** is a Paris company ([Brevo SAS, Paris trade register](https://www.brevo.com/legal/termsofuse/)) whose site describes its platform as hosted in the EU. It has the largest free plan in this list (see [Brevo pricing](https://www.brevo.com/pricing/)), and it accepts every top-level message field Email SDK models, including scheduled sends. Three differences from SendGrid can break a migration: one reply-to address per message, the SDK sends `metadata` to Brevo as template `params`, which don't behave like SendGrid `custom_args`, and the Brevo adapter sends attachments as plain files, so inline images that rely on a content ID lose it.
 
 **Scaleway Transactional Email** comes from a French cloud provider. Its API is region-scoped, and the [Scaleway adapter](/docs/adapters/scaleway) sends to `fr-par` unless you set `region`. It takes CC, BCC, reply-to, headers and attachments, but not tags, metadata or scheduled sends, so check your messages before you switch.
 
-**Lettr** is built by [the team behind Topol and Ecomail](https://lettr.com/). It says account data is stored in the EU and processes personal data under GDPR with a data processing agreement. Through Email SDK it accepts every message field the SDK models, including scheduled sends, with limits: one reply-to address, at most 50 recipients across to, CC and BCC, and no recipient display names.
+**Lettr** is built by [the team behind Topol and Ecomail](https://lettr.com/). It says account data is stored in the EU and processes personal data under GDPR with a data processing agreement. Through Email SDK it accepts every top-level message field the SDK models, including scheduled sends, with limits that can break a migration: one reply-to address, one tag, at most 10 custom headers, at most 50 recipients across to, CC and BCC, no recipient display names, and no inline attachments.
 
 **Mailgun's EU region** keeps you on Mailgun. Per [Mailgun's regions page](https://www.mailgun.com/about/regions/), sending domains, messages, event logs, suppression lists, tags, statistics and IP addresses are hosted in the region you pick, while account data stays global. The region is set per domain, and EU domains answer only on `https://api.eu.mailgun.net`.
 
@@ -51,15 +51,15 @@ For every field on every adapter, see [Email SDK field support](/docs/adapters/f
 
 ## How do I switch from SendGrid or Mailgun to a European provider?
 
-The example moves from Mailgun's EU region to Lettermint. The steps are the same from SendGrid: swap the `mailgun` adapter for `sendgrid`, with `baseUrl: "https://api.eu.sendgrid.com"` if you use SendGrid's EU subuser.
+The example moves from Mailgun's EU region to Lettermint. From SendGrid the steps are the same, but change the code in every place that names Mailgun: register `sendgrid({ apiKey, baseUrl: "https://api.eu.sendgrid.com" })` instead of `mailgun(...)` (keep the default `baseUrl` if you don't use an EU subuser), and replace `"mailgun"` with `"sendgrid"` in `adapterNames`, the `EMAIL_PRIMARY` default and the fallback list. The client throws at startup if a default or fallback names an adapter that isn't registered.
 
 1. **Verify your domain at the new provider.** Publish the DNS records Lettermint gives you, and leave the old provider's records in place while it can still send.
 2. **Move your suppressions.** Export bounces and complaints from the old provider and import them, so your first sends skip addresses it already knew were bad.
 3. **Keep the fallback in Europe.** If EU residency is the reason for the move, a US fallback would undo it. Here the fallback is Mailgun's EU endpoint.
 4. **Deploy with the old provider still primary.** `EMAIL_PRIMARY` defaults to `mailgun`. Set it to `lettermint` in one environment, watch the logs for a few days, then roll it out. To roll back, set it to `mailgun` again.
-5. **Remove the old adapter** once the new provider has handled a full week of real traffic.
+5. **Remove the old adapter** once the new provider has handled a full week of real traffic: drop it from `adapters`, set `defaultAdapter: "lettermint"`, and remove the `fallback` option, or point it at another EU provider you register.
 
-Before any request leaves your server, the client checks the message against every adapter in its route, including the fallback. A message with `sendAt` fails with `EmailValidationError` here, because Lettermint has no scheduled sending. Run your real messages through `email.validate()` in a test before you deploy.
+Before any request leaves your server, the client checks the message against every adapter in its route, including the fallback. A message with `sendAt` fails with `EmailValidationError` here, because the SDK's Lettermint adapter doesn't take `sendAt`. Run your real messages through `email.validate()` in a test before you deploy.
 
 A fallback isn't free of risk. If a provider returns a 5xx or times out, it may already have accepted the message, so the SDK marks the delivery as unknown and doesn't try the fallback by default. A definite rejection, such as a 401 for a bad token, does fall back. The [fallback guide](/docs/concepts/fallbacks-and-retries) explains when to turn on `onUnknownDelivery: "continue"`.
 
@@ -205,7 +205,7 @@ describe("SendGrid or Mailgun to Lettermint, with Mailgun EU as the fallback", (
     expect(calls).not.toContain("api.eu.mailgun.net");
   });
 
-  test("rejects a scheduled send before any request, because Lettermint has no sendAt", async () => {
+  test("rejects a scheduled send before any request, because the Lettermint adapter has no sendAt", async () => {
     const failure = await client.email
       .send({ ...message, sendAt: new Date(Date.now() + 3_600_000) })
       .catch((error) => error);
@@ -230,6 +230,6 @@ Yes, with an EU subuser, a dedicated EU IP and `https://api.eu.sendgrid.com`. Tw
 
 ### Which European provider is closest to SendGrid?
 
-By message fields, Brevo and Lettr: both accept every field Email SDK models, including scheduled sends, with the limits above (one reply-to address on both, and Brevo maps metadata to template params). Lettermint has no scheduled sends, and Scaleway has no tags, metadata or scheduled sends. Of these four, only Lettermint supports idempotency keys through the SDK.
+By message fields, Brevo and Lettr: through Email SDK both accept every top-level field the SDK models, including scheduled sends, but each has the limits listed above, so check inline images, tags, headers and reply-to before you switch. The SDK's Lettermint adapter doesn't take scheduled sends, and its Scaleway adapter doesn't take tags, metadata or scheduled sends. Of these four, only Lettermint supports idempotency keys through the SDK.
 
 Related: [Lettermint adapter](/docs/adapters/lettermint), [Brevo adapter](/docs/adapters/brevo), [Lettr adapter](/docs/adapters/lettr), [Mailgun adapter](/docs/adapters/mailgun), [SendGrid adapter](/docs/adapters/sendgrid).
