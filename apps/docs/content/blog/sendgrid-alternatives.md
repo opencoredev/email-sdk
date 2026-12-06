@@ -54,7 +54,7 @@ Disclosure: Resend and Lettermint sponsor Email SDK. For SendGrid's own plans an
 
 **Amazon SES** has the lowest per-email rate of the providers here, and you manage more yourself: bounce handling, reputation, and logging through configuration sets. AWS [moved new accounts to pricing plans](https://aws.amazon.com/blogs/messaging-and-targeting/introducing-amazon-simple-email-service-ses-pricing-plans/) on July 21, 2026, and the old 3,000-message SES free tier doesn't apply to them. [Amazon SES pricing](/blog/amazon-ses-pricing) has the cost at each volume.
 
-**Lettermint** [processes and stores email data only in the EU](https://lettermint.co/european-email), which matters if you need EU data residency. It also has native idempotency keys.
+**Lettermint** [processes and stores email data only in the EU](https://lettermint.co/european-email), which matters if you need EU data residency. It also has native idempotency keys. For the other European options and SendGrid's own EU setup, see [European alternatives to SendGrid and Mailgun](/blog/european-sendgrid-mailgun-alternatives).
 
 ### Which SendGrid fields survive the move
 
