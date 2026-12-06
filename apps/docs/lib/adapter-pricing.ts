@@ -77,8 +77,8 @@ const pricingByProvider = {
   jetemail: {
     model: "Plan + overage",
     sources: [{ label: "JetEmail pricing", href: "https://jetemail.com/pricing" }],
-    note: "Free includes 3K. Pro costs $10 for 50K, then $0.20 per additional 1K.",
-    prices: [usd(0), usd(10), usd(20), usd(50), usd(100), usd(200)],
+    note: "Free includes 3K. Pro costs $10 for 50K, then $0.20 per additional 1K. Scale costs $75 for 500K, then $0.15 per additional 1K, so 500K and 1M use Scale.",
+    prices: [usd(0), usd(10), usd(20), usd(50), usd(75), usd(150)],
   },
   primitive: {
     model: "Usage credits",
