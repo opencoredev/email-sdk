@@ -65,7 +65,12 @@ describe("markdown component serializers", () => {
     const output = serialize("AdapterPricing");
 
     expect(output).toContain("| Provider | Model |");
+    expect(output).toContain(
+      "| [JetEmail](/docs/adapters/jetemail) | Plan + overage | $0 | $10 | $20 | $50 | $75 | $150 |",
+    );
     expect(output).toContain("### Pricing notes");
+    expect(output).toContain("- JetEmail:");
+    expect(output).toMatch(/- JetEmail:.*Scale/);
   });
 
   test("renders install commands for the requested package", () => {

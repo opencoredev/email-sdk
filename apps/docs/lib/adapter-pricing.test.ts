@@ -78,6 +78,40 @@ describe("adapter pricing", () => {
     });
   });
 
+  test("JetEmail uses Pro through 250K and Scale at 500K and 1M", () => {
+    const row = adapterPricing.find((entry) => entry.provider.key === "jetemail");
+
+    if (!row) throw new Error("expected jetemail pricing row");
+
+    expect(getPrice(row, 1_000)).toMatchObject({ kind: "money", currency: "USD", cents: 0 });
+    expect(getPrice(row, 50_000)).toMatchObject({
+      kind: "money",
+      currency: "USD",
+      cents: 1_000,
+    });
+    expect(getPrice(row, 100_000)).toMatchObject({
+      kind: "money",
+      currency: "USD",
+      cents: 2_000,
+    });
+    expect(getPrice(row, 250_000)).toMatchObject({
+      kind: "money",
+      currency: "USD",
+      cents: 5_000,
+    });
+    expect(getPrice(row, 500_000)).toMatchObject({
+      kind: "money",
+      currency: "USD",
+      cents: 7_500,
+    });
+    expect(getPrice(row, 1_000_000)).toMatchObject({
+      kind: "money",
+      currency: "USD",
+      cents: 15_000,
+    });
+    expect(row.note).toContain("Scale");
+  });
+
   test("searches by provider name and filters selected-volume status", () => {
     expect(getAdapterPricingRows({ query: "SeQuEnZy" }).map((row) => row.provider.key)).toEqual([
       "sequenzy",
