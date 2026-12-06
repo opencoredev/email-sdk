@@ -46,7 +46,7 @@ Every price below comes from the provider's own pricing page, checked October 29
 
 **Amazon SES** is cheapest at volume, and you manage more yourself: bounce handling, reputation, and logging through configuration sets. AWS [moved new accounts to pricing plans](https://aws.amazon.com/blogs/messaging-and-targeting/introducing-amazon-simple-email-service-ses-pricing-plans/) on July 21, 2026, and the old 3,000-message SES free tier doesn't apply to them.
 
-**Lettermint** processes and stores email data only in the EU, which makes it the direct answer if you chose Mailgun's EU region for residency. It has native idempotency keys and supports metadata.
+**Lettermint** processes and stores email data only in the EU, which makes it the direct answer if you chose Mailgun's EU region for residency. It has native idempotency keys and supports metadata. [European alternatives to SendGrid and Mailgun](/blog/european-sendgrid-mailgun-alternatives) compares it with Brevo, Scaleway and Lettr.
 
 ### Which Mailgun fields survive the move
 
