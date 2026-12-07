@@ -14,7 +14,7 @@ To let an AI agent send email safely, give the model one narrow tool instead of 
 | The model spoofs the sender             | `from` is set in your code; the input schema has no `from` field                                                                                                                |
 | The model reaches other options         | Only `to`, `subject`, `text`, and `html` are accepted; extra keys fail validation                                                                                               |
 | Prompt injection targets external users | User approval shows the exact message; wrap `client.send()` to enforce recipient allowlists and send caps                                                                       |
-| A retried tool call sends twice         | Each approved call passes `idempotencyKey: "email-tool:${toolCallId}"` with `idempotency: "best-effort"`; adapters with provider deduplication drop repeats                     |
+| A retried tool call sends twice         | Each approved call passes `idempotencyKey: "email-tool:${toolCallId}"`; adapters with provider deduplication drop repeats                                                               |
 | Provider errors leak to the model       | Send failures become `Error("Email could not be sent.")`; a cancelled call keeps its abort reason                                                                               |
 
 Email SDK exposes this as an optional [`/ai`](/docs/reference/client) entry point for [AI SDK](https://ai-sdk.dev/). Check the [provider feature checker](/tools/email-provider-features) to see which adapters support native provider idempotency, or install the [Email SDK agent skill](/docs/getting-started/agent-skill) when a coding agent is editing your codebase.
@@ -55,7 +55,7 @@ export function respond(messages: ModelMessage[]) {
 }
 ```
 
-The first call returns a `tool-approval-request` instead of sending. Render that request, collect the user's decision, append a `tool-approval-response` to the messages, and call the model again. The tool executes only after an approved response. AI SDK 6 can still read the tool-level `needsApproval: true` fallback; AI SDK 7 applications should pass the returned top-level `toolApproval` map.
+The first call returns a `tool-approval-request` instead of sending. Keep the conversation and pending approval state on your server, render the request for the user, and on continuation append the model's `responseMessages` plus a `tool-approval-response` before calling the model again. The tool executes only after an approved response. AI SDK 6 can still read the tool-level `needsApproval: true` fallback; AI SDK 7 applications should pass the returned top-level `toolApproval` map.
 
 ## What the model can request
 
@@ -67,13 +67,13 @@ The input schema accepts only:
 
 The application binds `from`. The model cannot choose adapters, fallbacks, retries, idempotency keys, schedules, attachments, CC, BCC, headers, metadata, or provider URLs.
 
-Approved execution calls `client.send()` with `signal: abortSignal`, `idempotencyKey: "email-tool:${toolCallId}"`, `idempotency: "best-effort"` (so adapters without native deduplication still send instead of failing strict idempotency checks), and send-option `metadata: { source: "email-sdk-ai", toolCallId }` for your hooks and observability plugins. Success returns only `{ status: "sent", adapter, id? }`. Failures become `Error("Email could not be sent.")`, so provider responses and raw errors do not reach the model.
+Approved execution calls `client.send()` with `signal: abortSignal`, `idempotencyKey: "email-tool:${toolCallId}"`, and send-option `metadata: { source: "email-sdk-ai", toolCallId }` for your hooks and observability plugins (the next release after 3.1.0 also passes `idempotency: "best-effort"` so adapters without native deduplication still send under strict idempotency). Success returns only `{ status: "sent", adapter, id? }`. Failures become `Error("Email could not be sent.")`, so provider responses and raw errors do not reach the model.
 
 ## Approval UI
 
 Render the exact recipients, subject, and body before approval. A denial is terminal and must result in zero provider calls.
 
-## Limit recipients and send volume
+## Limit who the agent can email
 
 The tool does not restrict recipients or send counts on its own: the model chooses `to`, and approval is the built-in check. Because `createEmailTools()` only needs an object with a `send` method, wrap `email` to enforce a recipient allowlist and a per-run send cap before anything reaches a provider.
 
