@@ -1,28 +1,31 @@
 ---
 title: Send email safely from an AI SDK agent
-description: "Let an AI agent send email safely from a TypeScript app: one narrow sendEmail tool for the Vercel AI SDK, with user approval, a fixed sender, and no secrets in results."
+description: "Let an AI agent send email safely from TypeScript: a narrow sendEmail tool for AI SDK with user approval, a fixed sender, allowlists, and redacted errors."
 sidebar:
   icon: "bot"
-lastModified: 2026-11-05
+lastModified: 2026-12-07
 ---
 
 To let an AI agent send email safely, give the model one narrow tool instead of your email client. With `createEmailTools()` from `@opencoredev/email-sdk/ai`, the model can only propose recipients, a subject, and a body. Your code fixes the sender and every delivery option, nothing is sent until a person approves the exact message, and the model gets back a status, never a provider response or API key.
 
-| Risk                              | What the tool does                                                                                                                                  |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The model sends without asking    | `needsApproval: true` plus a `toolApproval` map; a denial makes zero provider calls                                                                 |
-| The model spoofs the sender       | `from` is set in your code; the input schema has no `from` field                                                                                    |
-| The model reaches other options   | Only `to`, `subject`, `text`, and `html` are accepted; extra keys fail validation                                                                   |
-| A retried tool call sends twice   | Each approved call passes `email-tool:${toolCallId}` as its idempotency key; the provider drops the repeat only if its adapter supports idempotency |
-| Provider errors leak to the model | Send failures become `Error("Email could not be sent.")`; a cancelled call keeps its abort reason                                                   |
+| Risk                                    | What the tool does                                                                                                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The model sends without asking          | `needsApproval: true` plus `toolApproval: { sendEmail: "user-approval" }`; a denial makes zero provider calls                                                                   |
+| The model spoofs the sender             | `from` is set in your code; the input schema has no `from` field                                                                                                                |
+| The model reaches other options         | Only `to`, `subject`, `text`, and `html` are accepted; extra keys fail validation                                                                                               |
+| Prompt injection targets external users | User approval shows the exact message; wrap `client.send()` to enforce recipient allowlists and send caps                                                                       |
+| A retried tool call sends twice         | Each approved call passes `idempotencyKey: "email-tool:${toolCallId}"` with `idempotency: "best-effort"`; adapters with provider deduplication drop repeats                     |
+| Provider errors leak to the model       | Send failures become `Error("Email could not be sent.")`; a cancelled call keeps its abort reason                                                                               |
 
-Email SDK exposes this as an optional [`/ai`](/docs/reference/client) entry point for [AI SDK](https://ai-sdk.dev/).
+Email SDK exposes this as an optional [`/ai`](/docs/reference/client) entry point for [AI SDK](https://ai-sdk.dev/). Check the [provider feature checker](/tools/email-provider-features) to see which adapters support native provider idempotency, or install the [Email SDK agent skill](/docs/getting-started/agent-skill) when a coding agent is editing your codebase.
 
 ## Install
 
 ```bash
 bun add ai @opencoredev/email-sdk
 ```
+
+The optional `@opencoredev/email-sdk/ai` entry point supports `ai` `^6.0.182` and `^7.0.0`. Paired with `ai@7` (ESM-only, `node >= 22`), it requires Node.js 22+ for ESM imports and Node.js 22.12+ for CommonJS `require()`, while `ai@6` ships CommonJS and works on Node.js 20+. See [Install](/docs/getting-started/install) for runtime setup.
 
 ## Create the tool
 
@@ -64,15 +67,15 @@ The input schema accepts only:
 
 The application binds `from`. The model cannot choose adapters, fallbacks, retries, idempotency keys, schedules, attachments, CC, BCC, headers, metadata, or provider URLs.
 
-Approved execution derives `email-tool:${toolCallId}` as the idempotency key and forwards the abort signal. Success returns only `{ status: "sent", adapter, id? }`. Failures become `Error("Email could not be sent.")`, so provider responses and raw errors do not reach the model.
+Approved execution calls `client.send()` with `signal: abortSignal`, `idempotencyKey: "email-tool:${toolCallId}"`, `idempotency: "best-effort"` (so adapters without native deduplication still send instead of failing strict idempotency checks), and send-option `metadata: { source: "email-sdk-ai", toolCallId }` for your hooks and observability plugins. Success returns only `{ status: "sent", adapter, id? }`. Failures become `Error("Email could not be sent.")`, so provider responses and raw errors do not reach the model.
 
 ## Approval UI
 
 Render the exact recipients, subject, and body before approval. A denial is terminal and must result in zero provider calls.
 
-## Limit who the agent can email
+## Limit recipients and send volume
 
-The tool does not restrict recipients: the model chooses `to`, and approval is the check. `createEmailTools()` only needs an object with a `send` method, so you can pass a wrapper that enforces your own rule before anything reaches a provider.
+The tool does not restrict recipients or send counts on its own: the model chooses `to`, and approval is the built-in check. Because `createEmailTools()` only needs an object with a `send` method, wrap `email` to enforce a recipient allowlist and a per-run send cap before anything reaches a provider.
 
 ```ts title="src/agent/email-tools.ts"
 import { createEmailTools } from "@opencoredev/email-sdk/ai";
@@ -82,31 +85,44 @@ import { email } from "../email.js";
 // names, quotes, comments, and comma-separated lists.
 const allowed = /^[a-z0-9._+-]+@acme\.com$/i;
 
-const internalOnly: Pick<typeof email, "send"> = {
-  send(message, options) {
-    const recipients = [message.to].flat();
+export function createScopedEmailTools(maxSendsPerRun = 3) {
+  let attempts = 0;
 
-    if (!recipients.every((to) => typeof to === "string" && allowed.test(to))) {
-      throw new Error("Recipient not allowed.");
-    }
+  const guardedClient: Pick<typeof email, "send"> = {
+    send(message, options) {
+      const recipients = [message.to].flat();
 
-    return email.send(message, options);
-  },
-};
+      if (!recipients.every((to) => typeof to === "string" && allowed.test(to))) {
+        throw new Error("Recipient not allowed.");
+      }
 
-export const emailTools = createEmailTools({
-  client: internalOnly,
-  from: "Acme <hello@acme.com>",
-});
+      if (attempts >= maxSendsPerRun) {
+        throw new Error("Agent send limit reached.");
+      }
+
+      attempts += 1;
+      return email.send(message, options);
+    },
+  };
+
+  return createEmailTools({
+    client: guardedClient,
+    from: "Acme <hello@acme.com>",
+  });
+}
 ```
 
-The thrown error reaches the model as `Email could not be sent.`, like any other failure.
+The thrown error reaches the model as `Email could not be sent.`, like any other failure. Call `createScopedEmailTools()` per agent run or persist the counter per user in your store for cross-request rate limits.
 
 ## Questions
 
 ### Can the model send email without approval?
 
 Not when you pass `toolApproval` (AI SDK 7) or rely on the tool's `needsApproval: true` (AI SDK 6). The first model call returns a `tool-approval-request`; the tool runs only after you append an approved `tool-approval-response`.
+
+### How do I stop prompt injection from emailing an attacker?
+
+Pair the approval gate with a `Pick<EmailClient, "send">` wrapper that checks every `to` address against an allowlist and caps total sends per run or user. Because `createEmailTools()` binds `from` in server code and rejects `cc`, `bcc`, `attachments`, and `headers`, untrusted text in a prompt cannot silently copy an external address or attach files.
 
 ### Can the model attach files, add BCC, or pick a provider?
 
@@ -118,7 +134,7 @@ No. The input schema allows only `to`, `subject`, `text`, and `html`, and reject
 
 ### How do I test the agent without sending real email?
 
-Create the client with `memoryAdapter()` from `@opencoredev/email-sdk/testing` and pass it to `createEmailTools()`. Approved calls land in `memory.raw.sent` and no provider is called. See [Test email sending without sending real email](/docs/guides/test-email-behavior).
+Create the client with `memoryAdapter()` from `@opencoredev/email-sdk/testing` and `telemetry: false` (so no telemetry requests leave the process either), then pass it to `createEmailTools()`. Approved calls land in `memory.raw?.sent` and no provider is called. See [Test email sending without sending real email](/docs/guides/test-email-behavior).
 
 <Card title="Chat SDK" href="/docs/integrations/chat-sdk">
   Use Email SDK from multi-platform chat handlers.

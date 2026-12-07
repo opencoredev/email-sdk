@@ -1,7 +1,7 @@
 ---
 title: Install
 description: "Install Email SDK for Node.js 20+ or Bun 1.1+ with npm, pnpm, yarn or bun add, then send email from Bun or Node with ESM imports or CommonJS require."
-lastModified: 2026-11-29
+lastModified: 2026-12-07
 ---
 
 <Steps>
@@ -20,7 +20,7 @@ The public package is `@opencoredev/email-sdk`. The unscoped `email-sdk` package
 
 ## Confirm your runtime
 
-Use Node.js 20+ or Bun 1.1+. Every public entry point ships as both ESM and CommonJS, so `import` and `require()` work across the supported Node.js range.
+Use Node.js 20+ or Bun 1.1+. Every public entry point ships as both ESM and CommonJS, so `import` and `require()` work across Node.js 20+ and Bun 1.1+ (root `require("@opencoredev/email-sdk")` was fixed in 3.1.0; published 3.0.x builds threw on root `require()` while subpath entries and ESM worked). The one optional peer exception is [`@opencoredev/email-sdk/ai`](/docs/integrations/ai-sdk): paired with `ai@7` (ESM-only, `node >= 22`), it requires Node.js 22+ for ESM imports and Node.js 22.12+ for CommonJS `require()`, while `ai@6` ships CommonJS and works on Node.js 20+.
 
 ```js title="email.cjs"
 const { createEmailClient } = require("@opencoredev/email-sdk");
