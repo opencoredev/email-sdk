@@ -236,7 +236,7 @@ export const comparePairs: ComparePair[] = [
         'Pick SendGrid if marketing campaigns, subusers and IP management should live in the same account as your transactional email. Pick Mailgun for inbound routing and parsing, EU region hosting and developer-friendly logs. Both support every message field Email SDK models, including metadata and scheduled sending, so its field checks pass a SendGrid-to-Mailgun fallback for any message, and Mailgun-to-SendGrid for messages without repeated header names. Falling back when delivery is unknown also needs onUnknownDelivery: "continue", which can send a duplicate.',
     },
     intro:
-      "SendGrid and Mailgun are the two heavyweight generalists of email infrastructure, and on the unified message shape they are actually identical: both support every field the SDK models — CC, BCC, reply-to, custom headers, attachments, tags, metadata, and scheduled sending — so either can serve as the other's fallback. The one edge is repeated header names, which Mailgun accepts and SendGrid rejects. The decision therefore comes down to the platforms around the API. SendGrid brings Twilio-scale infrastructure, marketing campaigns in the same account, subusers, and granular IP management. Mailgun counters with stronger inbound mail processing, straightforward EU data residency, message retention options, and a reputation for developer-friendly logs and webhooks. Pricing at low volume is comparable; at high volume both reward negotiation, so benchmark real traffic — ideally through the SDK, where swapping the adapter is one line — before committing either way.",
+      "SendGrid and Mailgun are the two heavyweight generalists of email infrastructure, and on the unified message shape they are actually identical: both support every field the SDK models (CC, BCC, reply-to, custom headers, attachments, tags, metadata, and scheduled sending), so either can serve as the other's fallback. The one edge is repeated header names, which Mailgun accepts and SendGrid rejects. The decision therefore comes down to the platforms around the API. SendGrid brings Twilio-scale infrastructure, marketing campaigns in the same account, subusers, and granular IP management. Mailgun counters with stronger inbound mail processing, straightforward EU data residency, message retention options, and a reputation for developer-friendly logs and webhooks. Pricing at low volume is comparable; at high volume both reward negotiation, so benchmark real traffic, ideally through the SDK, where swapping the adapter is one line, before committing either way.",
   },
   {
     slug: "sendgrid-vs-ses",
@@ -259,7 +259,7 @@ export const comparePairs: ComparePair[] = [
     b: "brevo",
     lastmod: "2026-11-18",
     intro:
-      "SendGrid and Brevo (formerly Sendinblue) both bundle transactional and marketing email into one platform, and both support the entire unified message shape — CC, BCC, reply-to, headers, attachments, tags, metadata, and scheduled sending — so with the SDK they are near drop-in replacements for each other at the API level (the one gap is that Brevo takes a single reply-to address). The differences are commercial and regional. Brevo is European, GDPR-native, and prices by messages sent rather than contacts stored, with a workable free tier that makes it popular with early-stage teams; it also folds in SMS, WhatsApp, and a CRM. SendGrid is the larger sender with deeper deliverability tooling, dedicated IP options, and Twilio's enterprise support behind it. For EU-heavy audiences Brevo's regional footing is a genuine advantage; for very high volume SendGrid's infrastructure usually wins.",
+      "SendGrid and Brevo (formerly Sendinblue) both bundle transactional and marketing email into one platform, and both support the entire unified message shape (CC, BCC, reply-to, headers, attachments, tags, metadata, and scheduled sending), so with the SDK they are near drop-in replacements for each other at the API level (the one gap is that Brevo takes a single reply-to address). The differences are commercial and regional. Brevo is European, GDPR-native, and prices by messages sent rather than contacts stored, with a workable free tier that makes it popular with early-stage teams; it also folds in SMS, WhatsApp, and a CRM. SendGrid is the larger sender with deeper deliverability tooling, dedicated IP options, and Twilio's enterprise support behind it. For EU-heavy audiences Brevo's regional footing is a genuine advantage; for very high volume SendGrid's infrastructure usually wins.",
   },
   {
     slug: "mailgun-vs-ses",
@@ -420,8 +420,29 @@ export const providerBlogGuides: Partial<Record<ProviderKey, readonly ProviderBl
   ],
 };
 
+/** Blog guides tied to a specific comparison pair rather than every pair mentioning one provider. */
+export const pairBlogGuides: Partial<Record<ComparePair["slug"], readonly ProviderBlogGuide[]>> = {
+  "sendgrid-vs-mailgun": [
+    {
+      slug: "european-sendgrid-mailgun-alternatives",
+      title: "European SendGrid and Mailgun alternatives",
+      lead: "Need EU data residency?",
+    },
+  ],
+  "sendgrid-vs-brevo": [
+    {
+      slug: "european-sendgrid-mailgun-alternatives",
+      title: "European email API alternatives",
+      lead: "Comparing EU providers?",
+    },
+  ],
+};
+
 export function getProviderBlogGuides(pair: ComparePair): ProviderBlogGuide[] {
-  return [pair.a, pair.b].flatMap((key) => providerBlogGuides[key] ?? []);
+  return [
+    ...[pair.a, pair.b].flatMap((key) => providerBlogGuides[key] ?? []),
+    ...(pairBlogGuides[pair.slug] ?? []),
+  ];
 }
 
 export function getAdapterConfigSnippet(key: ProviderKey): string {

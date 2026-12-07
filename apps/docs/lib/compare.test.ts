@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { SUPPORTED_MESSAGE_FIELDS } from "../../../packages/email-sdk/src/utils";
-import { comparePairs, getProvider, providerBlogGuides } from "./compare";
+import { comparePairs, getProvider, pairBlogGuides, providerBlogGuides } from "./compare";
 import { readBlogPosts } from "./blog-content";
 import fieldSupport from "./field-support.generated.json" with { type: "json" };
 
@@ -46,6 +46,16 @@ describe("provider blog guides", () => {
     const slugs = new Set(readBlogPosts().map((post) => post.slug));
 
     for (const guides of Object.values(providerBlogGuides)) {
+      for (const guide of guides ?? []) {
+        expect(slugs.has(guide.slug)).toBeTrue();
+      }
+    }
+
+    const pairSlugs = new Set(comparePairs.map((pair) => pair.slug));
+
+    for (const [pairSlug, guides] of Object.entries(pairBlogGuides)) {
+      expect(pairSlugs.has(pairSlug)).toBeTrue();
+
       for (const guide of guides ?? []) {
         expect(slugs.has(guide.slug)).toBeTrue();
       }

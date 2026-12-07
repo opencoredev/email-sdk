@@ -1,14 +1,14 @@
 ---
 title: Field support
 description: Source-derived support for normalized message fields across all built-in adapters.
-lastModified: 2026-12-01
+lastModified: 2026-12-07
 ---
 
 Use this page to eliminate incompatible routes before sending. A primary adapter and every fallback must support every normalized field your message uses; Email SDK validates the complete route before the first request, so an incompatible backup fails early instead of dropping data.
 
 Field support answers whether an adapter can represent a message field. Use [Delivery capabilities](/docs/adapters/capability-groups) when retries, idempotency, scheduled delivery, repeated headers, or personalized fanout matter.
 
-Field support is derived from source, not from live sends. See [Verification](/docs/adapters/verification) for how adapters are tested.
+Field support is derived from source, not from live sends. See [Verification](/docs/adapters/verification) for how adapters are tested, or compare fields and delivery capabilities together in the [email API feature matrix](/tools/email-provider-features) under [free email tools](/tools).
 
 ## Normalized message fields
 
