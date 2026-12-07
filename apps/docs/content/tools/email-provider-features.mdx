@@ -1,0 +1,105 @@
+---
+title: Email provider feature checker
+description: "Compare 27 email API adapters (26 providers plus SMTP) in one source-derived matrix: attachments, scheduled sending, native idempotency, tags, metadata, and fallback compatibility."
+seo:
+  title: "Email API Feature Matrix: Compare 27 Transactional Email Providers"
+sidebar:
+  label: Provider features
+  icon: list-checks
+lastModified: 2026-12-07
+---
+
+Only **4 of 27** published email adapters in `@opencoredev/email-sdk` 3.1.0 support all eight normalized message fields (`cc`, `bcc`, `replyTo`, `headers`, `attachments`, `tags`, `metadata`, and `sendAt`): **SendGrid, Mailgun, Brevo, and Lettr**. Check every provider's field support and delivery capabilities below before signing up or wiring a fallback route.
+
+- **27 published adapters in v3.1.0** (26 provider APIs plus Nodemailer-based SMTP), with **Nightmail** marked unreleased for the next release (28 rows total).
+- **9 of 27** support native scheduled sending (`sendAt`), **6 of 27** support native provider-side idempotency keys, and **2 of 27** support native personalized fanout.
+- Every row comes directly from the SDK's `SUPPORTED_MESSAGE_FIELDS` and adapter capability declarations, the same source `email.validate()` checks before sending.
+
+## Quick capability picks
+
+Use this summary to narrow providers by hard API requirements before checking the full matrices below, or see [head-to-head provider comparisons](/compare) and the [adapter pricing reference](/docs/adapters/pricing).
+
+| Requirement | Best for | Published adapters in v3.1.0 |
+| --- | --- | --- |
+| All 8 message fields | SendGrid, Mailgun, Brevo, or Lettr for full message parity | 4 of 27: SendGrid, Mailgun, Brevo, Lettr |
+| Native scheduled sending (`sendAt`) | Resend, SendGrid, Mailgun, or Brevo for provider-held delays | 9 of 27: Resend, SendGrid, Mailgun, MailerSend, Brevo, Mailchimp Transactional, SparkPost, Lettr, SendHeron |
+| Native idempotency keys | Resend, JetEmail, Lettermint, Primitive, SendHeron, or Helo for retry-safe sends | 6 of 27: Resend, JetEmail, Lettermint, Primitive, SendHeron, Helo (SMTP derives a `Message-ID`; 20 have none) |
+| Repeated header names | Postmark, AWS SES, Mailgun, Scaleway, SMTP, or Microsoft Graph for duplicate headers | 6 of 27: Postmark, AWS SES, Mailgun, Scaleway, SMTP, Microsoft Graph |
+| Native personalized fanout | SendGrid or Mailgun for single-request recipient substitution | 2 of 27: SendGrid, Mailgun (other 25 expand into sequential sends) |
+| Attachments | Most providers except Iterable and MailPace | 25 of 27 (unsupported on Iterable and MailPace) |
+
+## How do you check if two email APIs work together as a fallback route?
+
+Run `email.validate()` with your message shape and fallback list so Email SDK checks every adapter's supported fields and capabilities before making a network call.
+
+1. Install `@opencoredev/email-sdk` (`npm install @opencoredev/email-sdk` or `bun add @opencoredev/email-sdk`) and import the two provider adapters you want to pair.
+2. Create one client with both adapters, passing your primary and backup names in `fallback.adapters`.
+3. Call `await email.validate(message, { fallback: { adapters: ["postmark"] } })` with a sample message that uses every field your app sends; if the backup does not support a field such as `sendAt` or `metadata`, validation throws `EmailValidationError` instead of failing silently in production.
+
+```ts title="check-route.ts"
+import { createEmailClient } from "@opencoredev/email-sdk";
+import { postmark } from "@opencoredev/email-sdk/postmark";
+import { resend } from "@opencoredev/email-sdk/resend";
+
+const email = createEmailClient({
+  adapters: [
+    resend({ apiKey: process.env.RESEND_API_KEY ?? "re_test_key" }),
+    postmark({ serverToken: process.env.POSTMARK_SERVER_TOKEN ?? "pm_test_token" }),
+  ],
+  fallback: {
+    adapters: ["postmark"],
+    onUnknownDelivery: "stop",
+  },
+});
+
+// Passes: both Resend and Postmark support attachments and one tag.
+await email.validate(
+  {
+    from: "Acme <hello@acme.com>",
+    to: "ada@example.com",
+    subject: "Receipt",
+    text: "Your invoice is attached.",
+    attachments: [{ filename: "receipt.txt", content: "Order 123", contentType: "text/plain" }],
+    tags: [{ name: "category", value: "billing" }],
+  },
+  { fallback: { adapters: ["postmark"] } },
+);
+```
+
+Keep the fallback boundary in mind: most HTTP adapters classify 5xx responses, timeouts, and network errors as `delivery: "unknown"`, and the default `onUnknownDelivery: "stop"` stops fallback whenever an attempt has unknown delivery so your app does not send duplicates. Default fallback runs only when the adapter marks the failure `delivery: "not_sent"` with no earlier unknown attempt (for example, definite 4xx rejections, or adapter-specific documented refusals such as SendHeron HTTP 503). Setting `onUnknownDelivery: "continue"` opts in to fallback on unknown delivery and carries duplicate-send risk. See [Fallbacks and retries](/docs/concepts/fallbacks-and-retries) for exact error classes.
+
+## Message field support by provider
+
+Every built-in adapter's supported fields and per-provider limits, generated from `SUPPORTED_MESSAGE_FIELDS` in `@opencoredev/email-sdk`. Unsupported fields fail locally in `validate()` and `send()` before any HTTP request runs.
+
+<AdapterFieldSupport />
+
+## Delivery capabilities by provider
+
+Field support tells you whether a provider accepts a message field. Delivery capabilities show how each provider handles repeated headers, idempotency keys, native scheduling, and personalized fanout.
+
+<AdapterCapabilitySupport />
+
+## Related tools and docs
+
+- Check domain authentication (SPF, DKIM, DMARC, and MX) with the [Email DNS checker](/tools/email-dns-checker) or browse [free email tools](/tools).
+- Compare two providers in detail on [Provider comparisons](/compare), including the [Resend and Postmark field comparison](/compare/resend-vs-postmark), [SendGrid and Mailgun comparison](/compare/sendgrid-vs-mailgun), and [SendGrid vs SES breakdown](/compare/sendgrid-vs-ses).
+- Read the full reference docs for [Field support](/docs/adapters/field-support), [Delivery capabilities](/docs/adapters/capability-groups), and [Adapter pricing](/docs/adapters/pricing).
+
+## FAQ
+
+### Which email APIs support both attachments and scheduled sending?
+
+In `@opencoredev/email-sdk` 3.1.0, eight published adapters support both `attachments` and native `sendAt` scheduling in the same message: Resend, SendGrid, Mailgun, MailerSend, Brevo, Mailchimp Transactional, SparkPost, and Lettr. SendHeron supports each field separately, but `email.validate()` rejects scheduling a message that also carries attachments. Postmark, AWS SES, and SMTP support attachments without native scheduled sending, so delayed sends on those providers require your own queue.
+
+### Which transactional email APIs have native idempotency keys?
+
+Six published adapters declare native provider-side idempotency support: Resend, JetEmail, Lettermint, Primitive, SendHeron, and Helo (plus unreleased Nightmail). The SMTP adapter derives a deterministic `Message-ID` header whose deduplication depends on the receiving SMTP server, and the remaining 20 adapters do not provide native idempotency keys.
+
+### Why do Postmark and Resend differ on tags and metadata?
+
+In the SDK's normalized message shape, Resend supports `tags` and `sendAt` but does not map a separate `metadata` field, while Postmark supports `metadata` and `tags` (capped at one flattened `name:value` tag per message) and does not support `sendAt`. Running `email.validate()` catches those gaps before a fallback route drops fields.
+
+### Does Email SDK automatically fall back on provider 5xx errors?
+
+Not for most HTTP adapters. By default, most adapters classify 5xx responses, timeouts, and network failures as `delivery: "unknown"` because the provider may have accepted the message, and `onUnknownDelivery: "stop"` halts fallback whenever an attempt is unknown. Default fallback triggers only when an adapter marks the failure `delivery: "not_sent"` with no earlier unknown attempt, such as definite 4xx rejections or provider-documented refusals like SendHeron HTTP 503.
