@@ -89,6 +89,7 @@ Longer walkthroughs on the [Email SDK blog](https://email-sdk.dev/blog):
 - [Send email from a Next.js server action](https://email-sdk.dev/blog/nextjs-server-action-send-email)
 - [How to send email from Bun](https://email-sdk.dev/blog/send-email-bun)
 - [European SendGrid and Mailgun alternatives](https://email-sdk.dev/blog/european-sendgrid-mailgun-alternatives)
+- [Nodemailer alternatives for TypeScript](https://email-sdk.dev/blog/nodemailer-alternatives)
 
 ## Telemetry
 

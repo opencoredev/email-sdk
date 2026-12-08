@@ -235,6 +235,7 @@ With plain Nodemailer, `nodemailer.createTransport({ jsonTransport: true })` ret
 - [Quickstart](/docs/getting-started/quickstart): install Email SDK and send a first email.
 - [Send email from a Next.js server action](/blog/nextjs-server-action-send-email): a validated contact form with retries, a fallback and tests.
 - [Migrate from Nodemailer](/docs/guides/migrate/nodemailer): move existing Nodemailer code to Email SDK and keep SMTP.
+- [Nodemailer alternatives](/blog/nodemailer-alternatives): emailjs, provider SDKs, unemail, Upyo, @visulima/email and Email SDK compared.
 - [SMTP adapter reference](/docs/adapters/smtp): host, port, TLS and authentication options.
 - [MailHog and Mailpit](/blog/mailpit-mailhog-nodejs): a local SMTP inbox and REST API checks for email tests.
 - [Embed images in email](/blog/embed-images-email-nodejs): CID inline attachments with Nodemailer and provider APIs.
