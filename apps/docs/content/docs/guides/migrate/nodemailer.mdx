@@ -3,7 +3,7 @@ title: Migrate from Nodemailer
 description: "Email SDK vs Nodemailer: migrate to a typed send() API, keep your SMTP setup, and add provider fallback when you need it."
 seo:
   title: "Email SDK vs Nodemailer: Migrate and Keep SMTP"
-lastModified: 2026-11-30
+lastModified: 2026-12-08
 ---
 
 If you want a Nodemailer alternative with TypeScript types and provider APIs, you don't have to give up Nodemailer. Email SDK (`@opencoredev/email-sdk`) sends SMTP through Nodemailer and adds typed adapters for provider HTTP APIs, including Resend, SendGrid, Postmark, Mailgun, and Amazon SES. Your code calls one `email.send()` with a typed message, so moving from SMTP to a provider API, or adding a backup provider, changes the client config and not every send.
@@ -18,7 +18,7 @@ If you want a Nodemailer alternative with TypeScript types and provider APIs, yo
 
 Email SDK's SMTP transport handles address fields, text/HTML bodies, headers, TLS upgrade, SMTP auth, RFC-safe subjects, transfer encoding, and MIME attachments.
 
-Still choosing between SMTP and a provider's HTTP API? [How to send email from Node.js and TypeScript](/blog/send-email-nodejs-typescript) compares the options.
+Still choosing between SMTP and a provider's HTTP API? [How to send email from Node.js and TypeScript](/blog/send-email-nodejs-typescript) compares the options, and [Nodemailer alternatives for TypeScript](/blog/nodemailer-alternatives) compares the other libraries.
 
 ## Replace the transporter
 

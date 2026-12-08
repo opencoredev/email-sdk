@@ -154,7 +154,14 @@ export default defineConfig({
   },
 
   agents: {
-    llmsTxt: { details: llmsOverview },
+    llmsTxt: {
+      details: `${llmsOverview}
+
+## License and cost
+
+- The npm package \`@opencoredev/email-sdk\` is free and MIT-licensed. The library charges no per-email fee. Your provider or SMTP host may charge for sending.
+- It is not an email provider and does not deliver mail itself. Installing it also installs Nodemailer, which the SMTP adapter uses, so you don't add Nodemailer separately.`,
+    },
     // Search and read these docs from an agent:
     // claude mcp add --transport http email-sdk https://email-sdk.dev/mcp
     mcp: { enabled: true },
