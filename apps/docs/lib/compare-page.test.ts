@@ -1,12 +1,26 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 
-import { comparePairs, getComparePair } from "./compare";
+import { comparePairs, getComparePair, getFallbackGaps } from "./compare";
 import {
   buildCompareDescription,
   buildCompareFaq,
   buildComparePageTitle,
   renderCompareMarkdown,
 } from "./compare-page";
+
+const compareContentDir = join(import.meta.dirname, "../content/compare");
+
+function extractFallbackSection(markdown: string): string {
+  const match = /## Fallback compatibility\n\n([\s\S]*?)\n\n## Same code, either provider/.exec(
+    markdown,
+  );
+
+  if (!match?.[1]) throw new Error("expected Fallback compatibility section");
+
+  return match[1];
+}
 
 describe("comparison Markdown mirrors", () => {
   test("renders a valid pair as Markdown with a canonical link", () => {
@@ -76,6 +90,74 @@ describe("comparison Markdown mirrors", () => {
     for (const copy of withSearch) {
       expect(copy.title.length).toBeLessThanOrEqual(65);
       expect(copy.description.length).toBeLessThanOrEqual(160);
+    }
+  });
+
+  test("zero-gap pairs describe normalized field checks and limits instead of lossless failover", () => {
+    const zeroGapPairs = comparePairs.filter(
+      (pair) =>
+        getFallbackGaps(pair.a, pair.b).length === 0 &&
+        getFallbackGaps(pair.b, pair.a).length === 0,
+    );
+
+    expect(zeroGapPairs.map((pair) => pair.slug)).toEqual(
+      expect.arrayContaining([
+        "resend-vs-mailersend",
+        "sendgrid-vs-mailgun",
+        "sendgrid-vs-brevo",
+      ]),
+    );
+
+    for (const pair of zeroGapPairs) {
+      const markdownFallback = extractFallbackSection(renderCompareMarkdown(pair));
+
+      const mdxFallback = extractFallbackSection(
+        readFileSync(join(compareContentDir, `${pair.slug}.mdx`), "utf8"),
+      );
+
+      for (const fallback of [markdownFallback, mdxFallback]) {
+        expect(fallback).not.toContain("without losing data");
+        expect(fallback).toContain("normalized field checks pass in either direction");
+        expect(fallback).toContain("Adapter limits");
+        expect(fallback).toContain("provider API caps");
+        expect(fallback).toContain("idempotency");
+      }
+    }
+  });
+
+  test("FAQ answers avoid lossless claims and note adapter limits, caps, and idempotency", () => {
+    for (const pair of comparePairs) {
+      const faq = buildCompareFaq(pair);
+
+      for (const entry of faq) {
+        expect(entry.answer).not.toContain("without losing data");
+        expect(entry.answer).not.toContain("nothing is lost");
+        expect(entry.answer).not.toContain("nothing is silently dropped");
+      }
+
+      const switchAnswer = faq.find((entry) => entry.question.startsWith("Can I switch from"))?.answer;
+      expect(switchAnswer).toContain("normalized field");
+      expect(switchAnswer).toContain("adapter limits");
+      expect(switchAnswer).toContain("provider API caps");
+      expect(switchAnswer).toContain("idempotency");
+
+      if (getFallbackGaps(pair.a, pair.b).length === 0) {
+        const fieldsAnswer = faq.find((entry) =>
+          entry.question.startsWith("Which message fields does"),
+        )?.answer;
+
+        expect(fieldsAnswer).toContain("normalized field checks pass");
+        expect(fieldsAnswer).toContain("Adapter limits");
+        expect(fieldsAnswer).toContain("provider API caps");
+        expect(fieldsAnswer).toContain("idempotency");
+      }
+
+      const fallbackAnswer = faq.find((entry) =>
+        entry.question.startsWith("Can I use "),
+      )?.answer;
+
+      expect(fallbackAnswer).toContain("provider API caps");
+      expect(fallbackAnswer).toContain("idempotency");
     }
   });
 });

@@ -10,7 +10,6 @@ import {
   comparePairLastmod,
   comparePairs,
   getComparePairTitle,
-  getFallbackGaps,
   getFieldSupport,
   getProvider,
   getProviderBlogGuides,
@@ -20,10 +19,10 @@ import {
 } from "../lib/compare";
 import {
   buildCompareDescription,
+  buildCompareFallbackSummary,
   buildCompareFaq,
   buildComparePageTitle,
   fallbackSnippet,
-  listFields,
   sendSnippet,
 } from "../lib/compare-page";
 import { isUnreleased, providers } from "../lib/providers";
@@ -63,8 +62,6 @@ function pairPage(pair: ComparePair, order: number) {
   const a = getProvider(pair.a);
   const b = getProvider(pair.b);
   const title = getComparePairTitle(pair);
-  const gapsAtoB = getFallbackGaps(pair.a, pair.b);
-  const gapsBtoA = getFallbackGaps(pair.b, pair.a);
 
   const table = [
     `| Message field | ${a.name} | ${b.name} |`,
@@ -75,19 +72,7 @@ function pairPage(pair: ComparePair, order: number) {
     ),
   ].join("\n");
 
-  const fallback =
-    gapsAtoB.length === 0 && gapsBtoA.length === 0
-      ? `${a.name} and ${b.name} support identical message fields, so Email SDK can fail over between them in either direction without losing data.`
-      : [
-          gapsAtoB.length > 0
-            ? `Failing over from **${a.name}** to **${b.name}** loses: ${listFields(gapsAtoB)}. Email SDK rejects the fallback send for messages that use these fields instead of dropping them silently.`
-            : undefined,
-          gapsBtoA.length > 0
-            ? `Failing over from **${b.name}** to **${a.name}** loses: ${listFields(gapsBtoA)}.`
-            : undefined,
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+  const fallback = buildCompareFallbackSummary(pair, true);
 
   const guides = getProviderBlogGuides(pair)
     .map((guide) => `${prose(guide.lead)} Read the [${prose(guide.title)}](/blog/${guide.slug}).`)
