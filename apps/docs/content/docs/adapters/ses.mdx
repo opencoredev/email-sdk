@@ -3,7 +3,7 @@ title: AWS SES
 description: Send through the SES v2 SendEmail API with built-in SigV4 signing and no AWS SDK dependency.
 sidebar:
   icon: "https://www.google.com/s2/favicons?domain=aws.amazon.com&sz=64"
-lastModified: 2026-12-01
+lastModified: 2026-12-10
 ---
 
 ## Capabilities
@@ -101,6 +101,32 @@ SES v2 `SendEmail` has no metadata concept, so `metadata` on a message throws an
 `EmailValidationError` before any request is made. Use `tags` instead, or pick a [metadata-capable
 adapter](/docs/adapters/field-support).
 :::
+
+## Multi-region setup and Global Shared Delivery
+
+Every `ses()` adapter pins one AWS `region`, and your verified sender identity and configuration set must exist in that region (IAM API credentials can authorize `ses:SendEmail` across multiple regions, unlike region-specific SES SMTP credentials).
+
+Amazon SES added [Global Shared Delivery](https://docs.aws.amazon.com/ses/latest/dg/global-shared-delivery.html) (announced December 2, 2026; checked December 2026) for shared IP pools. SES still accepts, processes and logs every message in the AWS Region set in `region`, prefers a shared IP in that region, and can route through a warmed shared IP in another AWS Region in the same partition when it improves deliverability. It is enabled by default for accounts that start using SES in a Region on or after November 19, 2026, and disabled by default for earlier accounts.
+
+To enforce either global or strictly regional shared-IP delivery per traffic stream without changing application code, configure `SharedPoolDeliveryMode` (`GLOBAL`, `REGIONAL` or `ACCOUNT`) on an SES configuration set and pass its name to the adapter:
+
+```ts title="lib/email-ses-regional.ts"
+import { createEmailClient } from "@opencoredev/email-sdk";
+import { ses } from "@opencoredev/email-sdk/ses";
+
+export const euTransactionalEmail = createEmailClient({
+  adapters: [
+    ses({
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+      region: "eu-west-1",
+      configurationSetName: "eu-regional-only",
+    }),
+  ],
+});
+```
+
+Because each built-in `ses()` instance registers under the adapter name `"ses"`, `createEmailClient()` rejects duplicate `ses()` adapters in one client. If your app actively sends from two AWS Regions (such as `us-east-1` and `eu-west-1`), create one `createEmailClient()` instance per region and verify your sending domain in each region.
 
 ## Verify from the CLI
 
