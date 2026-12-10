@@ -1,6 +1,6 @@
 ---
-title: "Resend Pricing in 2026: Free Tier, Limits and Overage"
-description: "Resend pricing in 2026: the free tier's 3,000 emails a month (100 a day), Pro from $20, Scale from $90, overage, rate limits, and the cheapest plan by volume."
+title: "Resend Pricing: Free Tier, Pro, Scale and Overage"
+description: "Resend pricing, checked November 2026: the free tier's 3,000 emails and 100-a-day cap, Pro and Scale plans, overage rates, and the cheapest plan by volume."
 type: blog
 date: 2026-10-30
 lastModified: 2026-11-23
