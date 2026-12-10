@@ -317,7 +317,7 @@
     "@types/node": "^25.9.12",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.3",
-    "ai": "^7.0.183",
+    "ai": "^7.1.4",
     "postal-mime": "4.2.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
@@ -347,6 +347,6 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "nodemailer": "^10.6.0"
+    "nodemailer": "^10.6.6"
   }
 }

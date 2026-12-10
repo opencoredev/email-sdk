@@ -107,8 +107,8 @@
   "devDependencies": {
     "@opencoredev/email-sdk": "workspace:*",
     "@types/bun": "~1.4.4",
-    "convex": "^1.51.0",
-    "convex-test": "0.0.75"
+    "convex": "^1.51.2",
+    "convex-test": "0.0.76"
   },
   "peerDependencies": {
     "@opencoredev/email-sdk": "^3.1.0",

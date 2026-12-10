@@ -43,10 +43,10 @@
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
     "@email-sdk/config": "workspace:*",
-    "@oxlint/plugins": "1.85.0",
-    "oxfmt": "^0.80.0",
-    "oxlint": "1.85.0",
-    "turbo": "^2.10.13",
+    "@oxlint/plugins": "1.97.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "1.97.0",
+    "turbo": "^2.11.14",
     "typescript": "^6.0.3"
   },
   "overrides": {
