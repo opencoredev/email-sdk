@@ -35,7 +35,7 @@ export function buildCompareFaq(pair: ComparePair) {
   const gapAnswer =
     gapsAtoB.length > 0
       ? `${a.name} supports ${listFields(gapsAtoB)} in the unified message shape, which ${b.name} does not.`
-      : `${b.name} supports every message field that ${a.name} supports, so nothing is lost moving a message from ${a.name} to ${b.name}.`;
+      : `${b.name} supports every normalized message field that ${a.name} supports, so Email SDK's normalized field checks pass from ${a.name} to ${b.name}. Adapter limits, repeated-header rules, provider API caps, and capabilities such as idempotency still apply.`;
 
   const restrictionsAtoB = getFallbackRestrictions(pair.a, pair.b);
   const restrictionsBtoA = getFallbackRestrictions(pair.b, pair.a);
@@ -57,11 +57,14 @@ export function buildCompareFaq(pair: ComparePair) {
   const deliveryNote =
     ' A failed send still falls back only when the SDK knows the first provider didn\'t send it, unless you set onUnknownDelivery: "continue".';
 
-  const limitsNote = limits.length > 0 ? ` Adapter limits also apply. ${limits.join(" ")}` : "";
+  const limitsNote =
+    limits.length > 0
+      ? ` Adapter limits, provider API caps, and capabilities such as idempotency still apply. ${limits.join(" ")}`
+      : " Provider API caps and capabilities such as idempotency still apply.";
 
   const fallbackAnswer =
     rejectedDirections.length === 0
-      ? `Yes. ${a.name} and ${b.name} support the same message fields, so Email SDK's field checks pass a fallback in either direction.${deliveryNote}${limitsNote}`
+      ? `Yes. ${a.name} and ${b.name} support the same normalized message fields, so Email SDK's normalized field checks pass a fallback in either direction.${deliveryNote}${limitsNote}`
       : `Partially. Email SDK checks field support before every send: a fallback is rejected ${rejectedDirections.join(
           ", and ",
         )}. Messages that avoid those pass the field checks.${deliveryNote}${limitsNote}`;
@@ -74,7 +77,7 @@ export function buildCompareFaq(pair: ComparePair) {
     ...verdict,
     {
       question: `Can I switch from ${a.name} to ${b.name} without rewriting my email code?`,
-      answer: `Yes. With Email SDK both providers share one typed send() call and one message shape, so switching from ${a.name} to ${b.name} is a one-line adapter change plus an API key. The SDK fails fast if a message uses a field ${b.name} does not support, so nothing is silently dropped.`,
+      answer: `Yes. With Email SDK both providers share one typed send() call and one message shape, so switching from ${a.name} to ${b.name} is a one-line adapter change plus an API key. The SDK fails fast if a message uses a normalized field ${b.name} does not support, though adapter limits, provider API caps, and capabilities such as idempotency still apply.`,
     },
     {
       question: `Which message fields does ${a.name} support that ${b.name} doesn't?`,
@@ -150,6 +153,30 @@ export function listFields(fields: ReturnType<typeof getFallbackGaps>) {
   return fields.map((field) => messageFieldLabels[field]).join(", ");
 }
 
+export function buildCompareFallbackSummary(pair: ComparePair, emphasizeProviders = false) {
+  const a = getProvider(pair.a);
+  const b = getProvider(pair.b);
+  const gapsAtoB = getFallbackGaps(pair.a, pair.b);
+  const gapsBtoA = getFallbackGaps(pair.b, pair.a);
+
+  if (gapsAtoB.length === 0 && gapsBtoA.length === 0) {
+    return `${a.name} and ${b.name} support the same normalized message fields, so Email SDK's normalized field checks pass in either direction. Adapter limits, repeated-header rules, provider API caps, and capabilities such as idempotency still apply.`;
+  }
+
+  const formatProvider = (name: string) => (emphasizeProviders ? `**${name}**` : name);
+
+  return [
+    gapsAtoB.length > 0
+      ? `Failing over from ${formatProvider(a.name)} to ${formatProvider(b.name)} loses: ${listFields(gapsAtoB)}. Email SDK rejects the fallback send for messages that use these fields instead of dropping them silently.`
+      : undefined,
+    gapsBtoA.length > 0
+      ? `Failing over from ${formatProvider(b.name)} to ${formatProvider(a.name)} loses: ${listFields(gapsBtoA)}.`
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 // Markdown mirror of /compare/<pair> served at <url>.md. Answer engines and
 // coding agents get the same field matrix, fallback analysis, code, and FAQ as
 // plain markdown instead of having to parse the rendered page.
@@ -158,8 +185,6 @@ export function renderCompareMarkdown(pair: ComparePair) {
   const b = getProvider(pair.b);
   const title = getComparePairTitle(pair);
   const canonicalUrl = `${siteUrl}/compare/${pair.slug}`;
-  const gapsAtoB = getFallbackGaps(pair.a, pair.b);
-  const gapsBtoA = getFallbackGaps(pair.b, pair.a);
   const faq = buildCompareFaq(pair);
 
   const table = [
@@ -171,19 +196,7 @@ export function renderCompareMarkdown(pair: ComparePair) {
     ),
   ].join("\n");
 
-  const fallbackSection =
-    gapsAtoB.length === 0 && gapsBtoA.length === 0
-      ? `${a.name} and ${b.name} support identical message fields, so Email SDK can fail over between them in either direction without losing data.`
-      : [
-          gapsAtoB.length > 0
-            ? `Failing over from ${a.name} to ${b.name} loses: ${listFields(gapsAtoB)}. Email SDK rejects the fallback send for messages that use these fields instead of dropping them silently.`
-            : undefined,
-          gapsBtoA.length > 0
-            ? `Failing over from ${b.name} to ${a.name} loses: ${listFields(gapsBtoA)}.`
-            : undefined,
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+  const fallbackSection = buildCompareFallbackSummary(pair);
 
   return `# ${title}
 
