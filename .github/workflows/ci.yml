@@ -9,13 +9,18 @@ on:
 permissions:
   contents: read
 
-# Tenki runners only pick up jobs from this repository, so a pull request from a fork would queue
-# forever. Those runs fall back to GitHub-hosted ubuntu-latest; everything else stays on Tenki.
+# Pull requests from forks run on GitHub-hosted ubuntu-latest so strangers can't spend Instabox
+# credits; everything else runs on Instabox.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     name: Verify (Bun)
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'tenki-standard-medium-4c-8g' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,7 +40,8 @@ jobs:
 
   convex-deploy:
     name: Convex component deploys
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'tenki-standard-medium-4c-8g' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -55,7 +61,8 @@ jobs:
 
   ai-compatibility:
     name: ${{ matrix.name }}
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'tenki-standard-medium-4c-8g' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +88,8 @@ jobs:
 
   node:
     name: Node ${{ matrix.node }} public-package coverage
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'tenki-standard-medium-4c-8g' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-medium' }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -101,7 +109,8 @@ jobs:
 
   commonjs:
     name: CommonJS on Node ${{ matrix.node }}
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'tenki-standard-small-2c-4g' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-small' }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -122,7 +131,8 @@ jobs:
   live-adapters:
     name: Live adapter verification
     if: github.event_name == 'workflow_dispatch'
-    runs-on: tenki-standard-medium-4c-8g
+    runs-on: instabox-medium
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
