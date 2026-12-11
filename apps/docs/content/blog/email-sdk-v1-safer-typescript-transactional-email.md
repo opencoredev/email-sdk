@@ -3,12 +3,14 @@ title: "Email SDK v1: A Safer TypeScript API for Transactional Email"
 description: "Switching transactional email providers looks like an import change. Preserving behavior across failures and uncertain delivery is the difficult part."
 type: blog
 date: 2026-07-22
-lastModified: 2026-07-22
+lastModified: 2026-12-11
 search:
   tags: ["TypeScript", "Transactional email", "Open source"]
 ---
 
 Switching transactional email providers looks like an import change. The difficult part is preserving behavior when provider capabilities, failures, and delivery certainty do not match.
+
+> **December 2026 update (v3.1.0):** This post announced v1 in July 2026. The current published release, `@opencoredev/email-sdk` **3.1.0** (MIT license, free open-source library; providers bill separately), ships **26 provider API adapters plus SMTP (27 sending adapters total)**. Since v3, the [SMTP adapter reference](/docs/adapters/smtp) wraps `nodemailer` as a package dependency rather than a standalone SMTP transport. Default fallback switches after proven `not_sent` 4xx rejections (such as `401` or `422`) and stops on `unknown` failures (`408`, `409`, `429`, `5xx`, timeouts, and network errors) unless you opt into `onUnknownDelivery: "continue"`. See [how the adapter model avoids code rewrites](/docs/concepts/adapter-model), [current fallback and retry rules](/docs/concepts/fallbacks-and-retries), and [side-by-side email API comparisons](/compare).
 
 Email SDK v1 is now available as [`@opencoredev/email-sdk`](https://www.npmjs.com/package/@opencoredev/email-sdk). It provides one server-side TypeScript API across 23 adapters, but the adapter count is only the visible part of the release. The deeper work in v1 is making transactional email behavior explicit: which route will send, which fields it supports, when a failure is safe to retry, and when a fallback could create a duplicate.
 
@@ -65,14 +67,14 @@ The difference appears when the pipeline becomes real.
 
 A normalized API is useful only if it does not silently discard data. In v1, adapters declare support for fields such as attachments, headers, tags, metadata, scheduling, and personalization. Validation runs before the adapter sends.
 
-If an SMTP route receives provider-specific tags or metadata, for example, it rejects the message instead of quietly dropping those fields. If an adapter cannot schedule natively, it rejects `sendAt` instead of pretending the SDK queued the message. The [field-support matrix](https://email-sdk.dev/docs/adapters/field-support) documents the differences across adapters.
+If an SMTP route receives provider-specific tags or metadata, for example, it rejects the message instead of quietly dropping those fields. If an adapter cannot schedule natively, it rejects `sendAt` instead of pretending the SDK queued the message. The [adapter field reference](/docs/adapters/field-support) documents the differences across adapters.
 
 ```ts
 await email.send(
   {
     from: "Acme <hello@acme.com>",
     to: [{ email: "ada@example.com", name: "Ada" }],
-    replyTo: "support@acme.com",
+    replyTo: "support@example.com",
     subject: "Receipt",
     html: "<p>Thanks for your order.</p>",
     text: "Thanks for your order.",
@@ -96,7 +98,7 @@ await email.send(
 
 The 23 adapter entry points are separate package exports, so an application imports only the integrations it uses. Routes keep literal names through `send`, `validate`, `adapter`, and `withAdapter`, which means TypeScript can reject a misspelled route before production.
 
-Those routes cover provider APIs such as Resend, Postmark, SendGrid, AWS SES, Mailgun, Brevo, Mailchimp Transactional, Loops, and newer independent providers, plus a built-in SMTP transport. SMTP does not pull Nodemailer into the dependency graph. It uses the same message validation and routing contract as the API-backed adapters, while clearly rejecting fields that SMTP cannot represent. The adapter boundary also stays public, so a team can implement a private transport or publish a community adapter without forking the client.
+Those routes cover provider APIs such as Resend, Postmark, SendGrid, AWS SES, Mailgun, Brevo, Mailchimp Transactional, Loops, and newer independent providers, plus a built-in SMTP transport. SMTP does not pull Nodemailer into the dependency graph. (Update in 3.1.0: the current [SMTP adapter](/docs/adapters/smtp) wraps Nodemailer as a package dependency rather than maintaining a custom SMTP transport, and the package now ships 26 provider API adapters plus SMTP.) It uses the same message validation and routing contract as the API-backed adapters, while clearly rejecting fields that SMTP cannot represent. The adapter boundary also stays public, so a team can implement a private transport or publish a community adapter without forking the client.
 
 The point is not to make providers interchangeable in every situation. They are not. It is to centralize the differences, validate them before dispatch, and let the application choose routes with accurate information.
 
@@ -194,15 +196,15 @@ await email.sendPersonalized(
 );
 ```
 
-`sendMany()` is intentionally sequential in v1. That makes ordering and settled results predictable instead of hiding concurrency and rate-limit behavior inside the client. Applications that need a durable, concurrent queue should keep that orchestration in their job system or use the Convex component.
+`sendMany()` stops calling new items when the signal aborts and settles remaining entries with `EmailAbortError`. `sendPersonalized()` uses native provider personalization when available and expands per recipient otherwise, without hiding the difference in behavior.
 
-## Plugins extend the pipeline without changing the core message API
+## Plugins keep cross-cutting behavior out of adapters
 
-The v1 plugin surface can register adapters, add middleware, compose lifecycle hooks, and extend the returned client. Built-in plugins cover common cross-cutting concerns:
+Adapters stay focused on provider transport. Cross-cutting concerns live in client plugins:
 
-- defaults for headers, tags, metadata, reply-to, and idempotency prefixes
-- dynamic adapter routing
-- whole-send timeouts
+- message defaults and idempotency key prefixes
+- route selection before dispatch
+- per-send timeouts
 - redacted observability events
 - in-memory capture for tests
 
@@ -285,6 +287,20 @@ Start with the [quickstart](https://email-sdk.dev/docs/getting-started/quickstar
 
 Email SDK is open source under MIT. The source, issues, and contribution guides are available on [GitHub](https://github.com/opencoredev/email-sdk). Companies that want an official adapter can open an issue or contact the project.
 
-This release was made possible by the project's sponsors: [Resend](https://go.resend.com/email-sdk), [Sequenzy](https://www.sequenzy.com/?ref=emailsdk), [JetEmail](https://jetemail.com), [Primitive](https://www.primitive.dev), [Lettermint](https://lettermint.co/?ref=emailsdk), [Instatus](https://instatus.com/?ref=emailsdk), and [Notra](https://usenotra.com).
+This release was made possible by the project's sponsors: [Resend](https://go.resend.com/email-sdk), [Sequenzy](https://www.sequenzy.com/?ref=emailsdk), [JetEmail](https://jetemail.com), [Primitive](https://www.primitive.dev), [Lettermint](https://lettermint.co/?ref=emailsdk), [Instatus](https://instatus.com/?ref=emailsdk), and [Notra](https://usenotra.com). (See the [current sponsor list](/#landing-sponsors-heading) on the homepage.)
 
 The goal for v1 is simple: make a transactional email pipeline easier to change **without hiding the decisions that determine whether it is safe**.
+
+## FAQ
+
+### How do I switch email providers without rewriting my code?
+
+Register both providers as adapters in one `createEmailClient()` instance and select `defaultAdapter` from an environment variable. Every `email.send()` call uses the same `EmailMessage` shape, and `email.validate()` checks message fields against the target adapter before cutover.
+
+### How many adapters does Email SDK support in 3.1.0?
+
+Published `@opencoredev/email-sdk` 3.1.0 ships 26 provider API adapters plus one generic SMTP adapter, for 27 sending adapters total. See the [adapter directory](/docs/adapters) and [provider feature checker](/tools/email-provider-features) for the current list.
+
+### Does Email SDK's SMTP adapter depend on Nodemailer?
+
+Yes, in current 3.1.0 releases. While v1 originally shipped a custom SMTP transport, the 3.1.0 SMTP adapter wraps `nodemailer` (installed as a package dependency of `@opencoredev/email-sdk`) for TLS, authentication, MIME composition, and attachments.
