@@ -29,7 +29,7 @@ Every price below comes from the provider's own pricing page, checked December 1
 | [Resend](https://resend.com/pricing) for a 3K/mo free tier and native idempotency | 3,000/mo forever (100/day cap) | Pro $20/mo (50K), then $0.90/1K | 30 days data retention |
 | [Postmark](https://postmarkapp.com/pricing) for 45-day message history | 100/mo forever (no overage) | Basic $15/mo (10K), then $1.80/1K | 45 days (up to 365 days on Pro) |
 | [SendGrid](https://www.twilio.com/en-us/products/email-api/pricing) for matching every Mailgun field | 60-day trial (100/day), no permanent free plan | Essentials $19.95/mo (50K) | 3 days of email activity |
-| [Amazon SES](https://aws.amazon.com/ses/pricing/) for lowest cost at volume | None for new accounts (up to $200 AWS credits) | $0.16/1K Essentials or $0.10/1K à la carte* | Self-managed (SNS / CloudWatch) |
+| [Amazon SES](https://aws.amazon.com/ses/pricing/) for lowest cost at volume | None for new accounts (up to $200 AWS credits) | $0.16/1K Essentials or $0.10/1K à la carte* | 30-day VDM events (Essentials); SNS / CloudWatch / Firehose (à la carte) |
 | [Lettermint](https://lettermint.co/pricing) for EU-only email storage | 300/mo forever | Starter €10/mo (10K), then €1.50/1K | 28 days (0 to 365 days on Pro) |
 
 *Amazon SES also bills $0.12 per GB for outgoing attachment data on both Essentials and à la carte; messages without attachments pay only the base send rate.
@@ -50,7 +50,7 @@ Start from your current Mailgun requests, not from pricing pages. Mailgun's `h:`
 - **Fields your code sends.** `v:` variables (metadata), `o:deliverytime` (scheduled send), repeated custom headers, and `o:tag` do not all exist elsewhere. The field table below shows which providers accept them.
 - **Batch sends.** Mailgun's `recipient-variables` sends one personalized email per address in one HTTP call. Email SDK's `sendPersonalized()` keeps native batching on Mailgun and SendGrid, and expands to one request per recipient on the others.
 - **Log retention.** Free and Basic keep 1 day of logs, and Foundation keeps 5 days. Compare against what support needs when a customer asks on Monday about a Friday email.
-- **Region and failover.** Mailgun EU domains run on `api.eu.mailgun.net`. If you need EU residency, check where the replacement stores data, and consider keeping a second provider configured so regional timeouts (such as Mailgun's [November 30, 2026 Yahoo EU delivery timeout incident](https://x.com/Mail_Gun/status/2127367807725969736)) do not stall critical mail.
+- **Region and cutover speed.** Mailgun EU domains run on `api.eu.mailgun.net`. If you need EU residency, confirm where the replacement stores message data, and keep a second adapter configured so you can switch primary traffic with an environment variable during a regional outage or delivery issue.
 - **Duplicate protection.** Native idempotency keys let a provider deduplicate a retried request that timed out. Mailgun does not support them, while Resend and Lettermint do.
 - **Suppressions and templates.** Export your [bounces, unsubscribes, and complaints](https://help.mailgun.com/hc-en-us/articles/360012287493-Suppressions-Bounces-Complaints-Unsubscribes-Allowlists) before cutover and import them into the new provider. Stored Mailgun templates do not transfer, so render HTML in application code.
 
@@ -77,16 +77,16 @@ Start from your current Mailgun requests, not from pricing pages. Mailgun's `h:`
 - **Best for:** Teams that need a near 1:1 field migration from Mailgun (including `metadata`, `sendAt`, and native batch personalization) inside Twilio.
 - **Pricing (checked December 11, 2026):** 60-day trial (100 emails/day; Twilio [retired the permanent free plan in May 2025](https://www.twilio.com/en-us/changelog/sendgrid-free-plan)); Essentials from $19.95/mo (50,000 emails) or $34.95/mo (100,000 emails) ([twilio.com/en-us/products/email-api/pricing](https://www.twilio.com/en-us/products/email-api/pricing)). See our [SendGrid pricing breakdown](/blog/sendgrid-pricing) for Pro and overages.
 - **Log retention:** 3 days of email activity on Essentials.
-- **Field gaps vs Mailgun:** Supports all 8 normalized fields and native `sendPersonalized()`, but Email SDK rejects repeated header names on SendGrid, SendGrid caps `send_at` at 72 hours (vs Mailgun's 3 days standard or 7 days with extended storage), and `idempotency` is `"none"` (passing `idempotencyKey` throws `EmailValidationError` unless `idempotency: "best-effort"` is set).
+- **Field gaps vs Mailgun:** Supports all 8 normalized fields and native `sendPersonalized()`, but Email SDK rejects repeated header names on SendGrid, SendGrid caps `send_at` at 72 hours (vs Mailgun's 3 days standard or 7 days with extended storage), and `idempotency` is `"none"` (SendGrid does not deduplicate retries via a native `Idempotency-Key` header in 3.1.0).
 - **Honest drawback:** No permanent free tier and only 3 days of activity history on Essentials unless you pay for Extended Email Activity History.
 
 ### Amazon SES
 
 - **Best for:** High-volume apps optimizing for unit cost that already run on AWS and are willing to manage bounce handling and logging.
 - **Pricing (checked December 11, 2026):** No permanent SES free tier for new accounts (AWS [moved new accounts to pricing plans on July 21, 2026](https://aws.amazon.com/blogs/messaging-and-targeting/introducing-amazon-simple-email-service-ses-pricing-plans/); new AWS accounts receive up to $200 in Free Tier credits); Essentials plan $0.16 per 1,000 emails or à la carte $0.10 per 1,000 emails, plus $0.12/GB for outgoing attachment data ([aws.amazon.com/ses/pricing](https://aws.amazon.com/ses/pricing/)). See [Amazon SES pricing tiers and add-ons](/blog/amazon-ses-pricing).
-- **Log retention:** None built into a message log UI; you pipe events through configuration sets to SNS, CloudWatch, or S3.
+- **Log retention:** 30 days of per-message events in the Virtual Deliverability Manager (VDM) dashboard on Essentials ([VDM dashboard](https://docs.aws.amazon.com/ses/latest/dg/vdm-dashboard.html)); on à la carte, route configuration-set events through SNS, CloudWatch, or Amazon Data Firehose (for S3 storage) ([event destinations](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-add-event-destination.html)).
 - **Field gaps vs Mailgun:** No `metadata` (`v:`) and no native scheduled send (`sendAt`), `idempotency` is `"none"`, and `sendPersonalized()` expands per recipient. Supports repeated headers and tags.
-- **Honest drawback:** Lowest per-email price comes with the highest operational overhead: production sandbox exit, bounce/complaint pipelines, and logging are your job.
+- **Honest drawback:** Lowest per-email price comes with the highest operational overhead: production sandbox exit, bounce/complaint pipelines, and custom event storage are your job.
 
 ### Lettermint
 
@@ -98,7 +98,7 @@ Start from your current Mailgun requests, not from pricing pages. Mailgun's `h:`
 
 ### Which Mailgun fields survive the move
 
-Mailgun supports all eight message fields that Email SDK models. This table comes from the `@opencoredev/email-sdk` 3.1.0 adapter declarations. A "No" means the SDK rejects that message before sending instead of silently dropping the field.
+Mailgun supports all eight message fields that Email SDK models. This table comes from the `@opencoredev/email-sdk` 3.1.0 adapter declarations. A "No" on a message field means the SDK rejects that message before sending instead of silently dropping the field; the final **Native idempotency** row reflects provider deduplication support rather than a pre-send rejection in 3.1.0.
 
 | Field | Mailgun | Resend | Postmark | SendGrid | Amazon SES | Lettermint |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -117,14 +117,14 @@ Repeated header names are accepted on Mailgun, Postmark, and Amazon SES, and rej
 Keep Mailgun configured as your fallback adapter in `@opencoredev/email-sdk`, validate every message shape against both providers first, and flip traffic with one environment variable once the new provider is verified.
 
 1. **Prepare DNS and suppressions first.** Verify your sending domain in the new provider and publish its DKIM, SPF, and DMARC records while keeping Mailgun's DNS records active. Export your bounces, unsubscribes, and complaints from Mailgun and load them into the new provider or your own suppression table before sending real mail.
-2. **Install Email SDK and register both adapters.** Run `npm install @opencoredev/email-sdk` and configure both adapters in `src/email.ts` (shown below) with `defaultAdapter` read from `EMAIL_PRIMARY` (defaulting to `mailgun`) and `fallback.adapters` listing both. For EU Mailgun domains, set `MAILGUN_BASE_URL=https://api.eu.mailgun.net`.
+2. **Install Email SDK and register both adapters.** Run `npm install @opencoredev/email-sdk` and configure both adapters in `src/email.ts` (shown below) with `defaultAdapter` read from `EMAIL_PRIMARY` (defaulting to `mailgun`) and `fallback.adapters` listing both while keeping the client default at `onUnknownDelivery: "stop"`. For EU Mailgun domains, set `MAILGUN_BASE_URL=https://api.eu.mailgun.net`.
 3. **Run `email.validate()` against your real messages.** Before any request leaves your server, Email SDK checks the message against every adapter in its route, including the fallback. While Resend is in the fallback list, any message with `metadata` throws `EmailValidationError`; move those fields to `tags` or pass `fallback: { adapters: [] }` on that send until cutover completes.
-4. **Choose per-message failover policy explicitly.** HTTP `5xx`, `408`, `409`, `429`, timeouts, and network errors are classified as delivery `unknown`, so default `onUnknownDelivery: "stop"` halts fallback rather than risking a duplicate send (only definite 4xx `not_sent` rejections fail over by default). Opt into `onUnknownDelivery: "continue"` for sign-in links where a missing email hurts more than a duplicate, and disable fallback (`fallback: { adapters: [] }`) on receipts or billing notices. See [retries and delivery certainty](/docs/concepts/fallbacks-and-retries).
-5. **Cut over, verify webhooks, and retire Mailgun.** Set `EMAIL_PRIMARY=resend` in staging, then production, and roll back instantly by setting `EMAIL_PRIMARY=mailgun` if anything looks off. Email SDK's [webhook verification helpers](/docs/reference/webhooks) normalize Mailgun, Resend, Postmark, SendGrid, and SES events in one handler; once the new provider handles a full week of traffic and any scheduled Mailgun messages have gone out, remove the Mailgun adapter, key, and DNS records.
+4. **Choose per-message failover policy explicitly.** HTTP `5xx`, `408`, `409`, `429`, timeouts, and network errors are classified as delivery `unknown`, so default `onUnknownDelivery: "stop"` halts fallback rather than risking a duplicate send (only definite 4xx `not_sent` rejections fail over by default). Keep the client at `"stop"`, opt into `onUnknownDelivery: "continue"` only on individual calls like sign-in links where a missing email hurts more than a duplicate, and disable fallback (`fallback: { adapters: [] }`) on receipts or billing notices. See [retries and delivery certainty](/docs/concepts/fallbacks-and-retries).
+5. **Cut over, verify webhooks, and retire Mailgun.** Set `EMAIL_PRIMARY=resend` in staging, then production, and roll back instantly by setting `EMAIL_PRIMARY=mailgun` if anything looks off. Email SDK's [webhook verification helpers](/docs/reference/webhooks) verify Mailgun and Resend signatures and normalize Mailgun, Resend, and Postmark events in one handler; once the new provider handles a full week of traffic and any scheduled Mailgun messages have gone out, remove the Mailgun adapter, key, and DNS records.
 
 ## Complete TypeScript migration and test code
 
-The three files below move from Mailgun to Resend (swap the import and options for any other adapter). The test stubs `fetch` and verifies routing, fallback, disabled receipt fallback, and pre-send metadata validation without touching a live account.
+The three files below move from Mailgun to Resend (swap the import and options for any other adapter). The client keeps `onUnknownDelivery: "stop"` by default, `sendMagicLink()` opts into `"continue"` per send, and the test stubs `fetch` to verify routing, per-send fallback, stopped receipt sends, and pre-send metadata validation without touching a live account.
 
 `src/email.ts`:
 
@@ -133,7 +133,7 @@ import { createEmailClient } from "@opencoredev/email-sdk";
 import { mailgun } from "@opencoredev/email-sdk/mailgun";
 import { resend } from "@opencoredev/email-sdk/resend";
 
-const adapterNames = ["resend", "mailgun"] as const;
+export const adapterNames = ["resend", "mailgun"] as const;
 
 type AdapterName = (typeof adapterNames)[number];
 
@@ -165,7 +165,7 @@ export const email = createEmailClient({
   defaultAdapter: parsePrimary(process.env.EMAIL_PRIMARY),
   fallback: {
     adapters: adapterNames,
-    onUnknownDelivery: "continue",
+    onUnknownDelivery: "stop",
   },
   telemetry: process.env.NODE_ENV !== "test",
 });
@@ -174,16 +174,24 @@ export const email = createEmailClient({
 `src/send.ts`:
 
 ```ts
-import { email } from "./email";
+import { adapterNames, email } from "./email";
 
 export async function sendMagicLink(to: string, loginUrl: string) {
-  return await email.send({
-    from: "Acme <login@mg.acme.com>",
-    to,
-    subject: "Your Acme sign-in link",
-    text: `Sign in to Acme: ${loginUrl}\nThe link expires in 15 minutes.`,
-    tags: [{ name: "type", value: "magic-link" }],
-  });
+  return await email.send(
+    {
+      from: "Acme <login@mg.acme.com>",
+      to,
+      subject: "Your Acme sign-in link",
+      text: `Sign in to Acme: ${loginUrl}\nThe link expires in 15 minutes.`,
+      tags: [{ name: "type", value: "magic-link" }],
+    },
+    {
+      fallback: {
+        adapters: adapterNames,
+        onUnknownDelivery: "continue",
+      },
+    },
+  );
 }
 
 export async function sendReceipt(to: string, orderId: string) {
@@ -335,6 +343,16 @@ describe("Mailgun to Resend migration example", () => {
 
 Run it with `bun test src/email.test.ts`. All four tests pass against `@opencoredev/email-sdk` 3.1.0 with stubbed `fetch`. They prove the routing, validation, and request shape, not live provider delivery.
 
+## Related
+
+- [Mailgun adapter reference](/docs/adapters/mailgun): options, EU region, field mapping, and native batch sends.
+- [Mailgun API guide for Node.js and TypeScript](/blog/mailgun-api-nodejs-typescript): raw requests, regions, rate limits, and webhooks.
+- [Mailgun pricing guide](/blog/mailgun-pricing): every Mailgun plan and overage rate, and the cheapest plan by volume.
+- [SendGrid alternatives guide](/blog/sendgrid-alternatives): the same migration, starting from SendGrid.
+- [Resend alternatives guide](/blog/resend-alternatives): the same migration, starting from Resend.
+- [Postmark alternatives guide](/blog/postmark-alternatives): the same migration, starting from Postmark.
+- [How to send email from Node.js and TypeScript](/blog/send-email-nodejs-typescript): SMTP, a provider's HTTP API, or one client for any provider.
+
 ## FAQ
 
 ### What is the cheapest Mailgun alternative at high volume?
@@ -352,13 +370,3 @@ Not by default. HTTP `5xx`, `408`, `409`, `429`, timeouts, and network failures 
 ### Which Mailgun fields like v: metadata and o:deliverytime work on other providers?
 
 SendGrid accepts both `metadata` and `sendAt` (up to 72 hours), Postmark and Lettermint accept `metadata` but not `sendAt`, Resend accepts `sendAt` but not `metadata`, and Amazon SES accepts neither. Email SDK validates every message against the active and fallback adapters before dispatch so unsupported fields never drop silently.
-
-## Related
-
-- [Mailgun adapter reference](/docs/adapters/mailgun): options, EU region, field mapping, and native batch sends.
-- [Mailgun API guide for Node.js and TypeScript](/blog/mailgun-api-nodejs-typescript): raw requests, regions, rate limits, and webhooks.
-- [Mailgun pricing guide](/blog/mailgun-pricing): every Mailgun plan and overage rate, and the cheapest plan by volume.
-- [SendGrid alternatives guide](/blog/sendgrid-alternatives): the same migration, starting from SendGrid.
-- [Resend alternatives guide](/blog/resend-alternatives): the same migration, starting from Resend.
-- [Postmark alternatives guide](/blog/postmark-alternatives): the same migration, starting from Postmark.
-- [How to send email from Node.js and TypeScript](/blog/send-email-nodejs-typescript): SMTP, a provider's HTTP API, or one client for any provider.
