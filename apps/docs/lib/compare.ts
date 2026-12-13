@@ -158,16 +158,16 @@ export const comparePairs: ComparePair[] = [
     slug: "resend-vs-loops",
     a: "resend",
     b: "loops",
-    lastmod: "2026-11-26",
+    lastmod: "2026-12-13",
     search: {
       title: "Resend vs Loops: Which Transactional Email API Fits Your App?",
       description:
         "Resend or Loops? Resend sends email built in code or from a template, with CC, BCC, headers and scheduling. Loops sends a published template. Fields compared.",
       verdict:
-        "Use Resend if you send content built in code or from a template and need CC, BCC, custom headers, tags or scheduled sending. Use Loops if every transactional email can be a published Loops template: its transactional API sends that template with data variables and attachments, and supports none of those other fields.",
+        "Use Resend if you send content built in code or from a template and need CC, BCC, custom headers, tags or scheduled sending on each request. Use Loops if every transactional email can be a published Loops template: its API sends that template to one recipient with data variables, plus attachments once Loops support turns them on for your account. The request itself has no CC, BCC, header, tag or scheduling fields, though a template can fill its own CC, BCC and Reply-To from data variables.",
     },
     intro:
-      "Resend and Loops both target modern SaaS teams but solve different problems. Resend is a transactional email API in the classic sense: you construct a message — recipients, subject, HTML, attachments — and it delivers it, with scheduling, tags, and custom headers. Loops is an email platform for product companies where transactional sends are one feature next to marketing loops and audience management; its transactional API is intentionally minimal and template-driven, so the unified message shape maps onto a much smaller surface — no CC or BCC, no custom headers, no tags, and no scheduled sending, though it does carry per-message metadata (data variables) and attachments. Pick Loops when every transactional email can be a published Loops template; pick Resend when you want to send content built in code, with an optional template, through a full-fidelity send API. A fallback to Loops sends its configured template, with the original subject and body passed only as data variables, so the template decides what the recipient sees.",
+      "Resend and Loops both target modern SaaS teams but solve different problems. Resend is a transactional email API in the classic sense: you construct a message (recipients, subject, HTML, attachments) and it delivers it, with scheduling, tags, and custom headers. Loops is an email platform for product companies where transactional sends are one feature next to marketing loops and audience management; its transactional API is intentionally minimal and template-driven, so the unified message shape maps onto a much smaller surface: no CC or BCC fields, no custom headers, no tags, and no scheduled sending, though it does carry per-message metadata (data variables) and attachments (which Loops support must enable first). A Loops template can still set CC, BCC and Reply-To from data variables, so those addresses live in the template, not in your send call ([Loops transactional API](https://loops.so/docs/api-reference/send-transactional-email), checked December 2026). Pick Loops when every transactional email can be a published Loops template; pick Resend when you want to send content built in code, with an optional template, through a full-fidelity send API. A fallback to Loops sends its configured template, with the original subject and body passed only as data variables, so the template decides what the recipient sees.",
   },
   {
     slug: "resend-vs-mailersend",
