@@ -3,14 +3,14 @@ title: "Resend SMTP Settings: Host, Ports and Nodemailer"
 description: "Resend SMTP settings: host smtp.resend.com, user resend, API key as password, ports 465 or 587 (2465 or 2587 if blocked), with Nodemailer code and error fixes."
 type: blog
 date: 2026-10-31
-lastModified: 2026-10-31
+lastModified: 2026-12-13
 search:
   tags: ["Resend", "SMTP", "Nodemailer"]
 ---
 
 Resend's SMTP server is `smtp.resend.com`. The username is always `resend` and the password is a Resend API key. Use port 465 for TLS from the first byte, or port 587 to connect in plain text and upgrade with STARTTLS. If your host blocks those ports, Resend also listens on 2465 and 2587.
 
-This guide covers those settings, a working Nodemailer setup in TypeScript, the Resend-specific headers that work over SMTP, the errors you're likely to hit, and when to use the HTTP API instead. Settings come from [Resend's SMTP docs](https://resend.com/docs/send-with-smtp), checked November 2026. The code samples typecheck against Nodemailer 10.3 and `@opencoredev/email-sdk` 3.0.1, and the Email SDK behavior described below was checked with `bun test` against a local SMTP server and a stubbed `fetch`. No real email was sent.
+This guide covers those settings, where they go in Supabase, Laravel, Django and NextAuth, a working Nodemailer setup in TypeScript, the Resend-specific headers that work over SMTP, the errors you're likely to hit, and when to use the HTTP API instead. Settings come from [Resend's SMTP docs](https://resend.com/docs/send-with-smtp), checked December 2026. The code samples typecheck against Nodemailer 10.6 and `@opencoredev/email-sdk` 3.1.0, and the Email SDK behavior described below was checked with `bun test` against a local SMTP server and a stubbed `fetch`. No real email was sent.
 
 ## Resend SMTP settings
 
@@ -25,6 +25,15 @@ This guide covers those settings, a working Nodemailer setup in TypeScript, the 
 Before the first send you need a [verified domain](https://resend.com/docs/add-a-domain) in Resend, and the `from` address must be on it. Check the domain's SPF, DKIM and DMARC records with the [email DNS checker](/tools/email-dns-checker).
 
 Create a key with **Sending access** for SMTP. A `sending_access` key can send email but can't read, change or delete other resources in your account, so a leaked SMTP password does less damage than a full-access key. You can also restrict a key to one domain.
+
+## Resend SMTP settings in Supabase, Laravel, Django and NextAuth
+
+Every tool takes the same host, username and API key. What changes is where you type them and which port Resend's own guide uses:
+
+- **Supabase Auth:** in your project, open **Authentication**, then **Email** under **Notifications**, then **SMTP Settings**. Resend's guide uses port `465`. Supabase also requires a sender email and sender name, and the sender email must be on your verified domain ([Resend's Supabase guide](https://resend.com/docs/send-with-supabase-smtp)).
+- **Laravel:** set `MAIL_MAILER=smtp`, `MAIL_HOST=smtp.resend.com`, `MAIL_PORT=587`, `MAIL_USERNAME=resend` and `MAIL_PASSWORD` to your API key in `.env` ([Resend's Laravel guide](https://resend.com/docs/send-with-laravel-smtp)).
+- **Django:** use the SMTP email backend with host `smtp.resend.com`, port `587`, username `resend`, the API key as the password and `use_tls=True` ([Resend's Django guide](https://resend.com/docs/send-with-django-smtp)).
+- **NextAuth email sign-in:** set `EMAIL_SERVER_HOST=smtp.resend.com`, `EMAIL_SERVER_PORT=465`, `EMAIL_SERVER_USER=resend` and `EMAIL_SERVER_PASSWORD` to your API key ([Resend's NextAuth guide](https://resend.com/docs/send-with-nextauth-smtp)).
 
 ## Send with Nodemailer
 
@@ -183,6 +192,16 @@ A few things the SMTP adapter does that are worth knowing:
 - When the server answers with an SMTP error code, the adapter reports the message as not sent, and marks a 4xx reply as retryable and a 5xx as final. The client makes one attempt by default, so retries only happen when you set `retry: { maxAttempts }` on `createEmailClient`. When the connection drops or times out mid-send, it reports delivery as `"unknown"`, and by default a fallback provider isn't tried for unknown deliveries. [Retries and fallback](/docs/concepts/fallbacks-and-retries) explains why.
 
 Tests can swap in `memoryAdapter` from `@opencoredev/email-sdk/testing` and assert on what would have been sent. [How to send email from Node.js](/blog/send-email-nodejs-typescript) shows that, plus adding a second provider as a fallback.
+
+## FAQ
+
+**What is the Resend SMTP server?** `smtp.resend.com`. Log in with the username `resend` and a Resend API key as the password. The `from` address must be on a domain you verified in Resend.
+
+**Which port should I use for Resend SMTP?** Port 465 for TLS from the first byte, or 587 for STARTTLS. If your host blocks both, use 2465 (TLS from the first byte) or 2587 (STARTTLS). Resend also accepts STARTTLS on port 25, but many hosting providers block outbound port 25.
+
+**Does Resend SMTP have a rate limit?** Yes, the same one as the API: 10 requests per second per team by default, shared by every API key. Messages sent over SMTP also show up in the dashboard's emails table.
+
+**Can I stop duplicate emails when I send over SMTP?** Yes. Add a `Resend-Idempotency-Key` header of up to 256 characters, and Resend won't send a second email with the same key within 24 hours.
 
 ## Related
 
