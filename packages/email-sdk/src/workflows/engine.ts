@@ -1139,10 +1139,12 @@ export function createWorkflowEngine(options: WorkflowEngineOptions): WorkflowEn
    * version this engine doesn't register are skipped without counting, so they can't hide later due
    * runs. A run in flight counts toward `limit` until it settles, so no more than `limit` run.
    */
-  async function resumeDue(limit: number, concurrency: number): Promise<number> {
+  async function resumeDue(requestedLimit: number, concurrency: number): Promise<number> {
     if (!Number.isInteger(concurrency) || concurrency < 1) {
       throw new WorkflowError("invalid_definition", "resumeDue concurrency must be a positive integer.");
     }
+
+    const limit = Math.floor(requestedLimit);
 
     if (!(limit > 0)) return 0;
 
@@ -1201,11 +1203,20 @@ export function createWorkflowEngine(options: WorkflowEngineOptions): WorkflowEn
       }
     };
 
-    await fill();
-
-    while (running.size > 0) {
-      await Promise.race(running);
+    try {
       await fill();
+
+      while (running.size > 0) {
+        await Promise.race(running);
+        await fill();
+      }
+    } catch (cause) {
+      // A later listDue page can fail while earlier checks are still running.
+      await Promise.all(running);
+
+      if (errors.length === 0) throw cause;
+
+      throw new AggregateError([...errors, toError(cause)], "Failed to list due workflows and resume runs.");
     }
 
     if (errors.length > 0) throw new AggregateError(errors, `${errors.length} workflow run(s) failed to resume.`);

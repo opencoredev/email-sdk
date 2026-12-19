@@ -73,6 +73,7 @@ export async function attemptNativePersonalized(
       );
 
     await invokeHooks(hooks, "beforeSend", freshEvent);
+    throwIfAborted(sendOptions?.signal);
 
     try {
       const attemptInput = snapshotPersonalizedInputForSend(input);
@@ -265,7 +266,7 @@ export async function attemptExpandedPersonalized(
         hooks,
         middleware,
         measureAttempt,
-        path: "personalized_expanded",
+        expandedRecipient: address,
       });
 
       firstResult ??= result;

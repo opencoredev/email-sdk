@@ -3,6 +3,7 @@ import {
   type InboundFetchOptions,
   fetchBytes,
   firstMessageId,
+  jsonContent,
   jsonList,
   jsonNumber,
   jsonObject,
@@ -45,7 +46,7 @@ function emailFromItem(item: JsonObject, options: BrevoInboundOptions): InboundE
     const values = Array.isArray(value) ? value : [value];
 
     return values.flatMap(entry => {
-      const text = jsonText(entry);
+      const text = jsonContent(entry);
 
       return text === undefined ? [] : [{ name, value: text }];
     });

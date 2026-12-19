@@ -41,11 +41,9 @@ export function isAbort(cause: unknown, signal: AbortSignal | undefined) {
 }
 
 export function sleep(delayMs: number, signal: AbortSignal | undefined) {
-  if (delayMs <= 0) {
-    throwIfAborted(signal);
+  throwIfAborted(signal);
 
-    return Promise.resolve();
-  }
+  if (delayMs <= 0) return Promise.resolve();
 
   return new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(done, delayMs);

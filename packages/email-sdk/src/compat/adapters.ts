@@ -7,6 +7,7 @@ import type {
   EmailPluginContext as V1EmailPluginContext,
   EmailSendMiddleware as V1EmailSendMiddleware,
 } from "../types.js";
+import { mailboxAddress } from "../internal/address.js";
 import { normalizeAdapterResult } from "../utils.js";
 import type {
   EmailHookEvent,
@@ -20,7 +21,6 @@ import type {
   LegacyEmailAdapter,
 } from "../compat.js";
 import {
-  mailbox,
   toLegacyBulkMessage,
   toLegacyMessage,
   toLegacyOptions,
@@ -59,10 +59,19 @@ export function toV1Adapter(adapter: LegacyEmailAdapter): V1EmailAdapter {
         await adapter.sendBulk!(toLegacyBulkMessage(input), toLegacyProviderContext(context)),
       );
 
+      const rejected = result.rejected ?? [];
+      const rejectedSet = new Set(rejected.map((address) => mailboxAddress(address).toLowerCase()));
+
       return {
         ...result,
-        accepted: result.accepted ?? input.recipients.map((recipient) => mailbox(recipient.to)),
-        rejected: result.rejected ?? [],
+        accepted:
+          result.accepted ??
+          input.recipients.flatMap((recipient) => {
+            const address = mailboxAddress(recipient.to);
+
+            return rejectedSet.has(address.toLowerCase()) ? [] : [address];
+          }),
+        rejected,
       };
     };
   }

@@ -1,3 +1,4 @@
+import { scanMailbox } from "./internal/address.js";
 import { isStringMember } from "./internal/decode.js";
 import type { EmailAddress, EmailMessage, RecipientVariables } from "./types.js";
 import {
@@ -12,8 +13,6 @@ import {
   toSendAtDate,
 } from "./utils.js";
 
-const NAMED_ADDRESS = /^(?:"?([^"<]*)"?\s*)?<([^>]+)>$/;
-
 export function emailParts(address: string | { email: string; name?: string }) {
   if (!isStringMember(address)) {
     return address.name === undefined
@@ -21,17 +20,20 @@ export function emailParts(address: string | { email: string; name?: string }) {
       : { email: address.email, name: address.name };
   }
 
-  // Bare addresses are the common case, and NAMED_ADDRESS cannot match without "<".
-  const match = address.includes("<") ? NAMED_ADDRESS.exec(address) : null;
+  if (!address.includes("<")) return { email: emailAddressOf(address) };
 
-  if (!match) {
-    return { email: address.trim() };
-  }
+  const scanned = scanMailbox(address);
 
-  return {
-    email: match[2]?.trim() ?? address.trim(),
-    name: match[1]?.trim() || undefined,
-  };
+  if (scanned?.angle === undefined) return { email: scanned?.outside.trim() ?? address.trim() };
+
+  const display = scanned.outside.trim();
+
+  const name =
+    display.startsWith('"') && display.endsWith('"')
+      ? display.slice(1, -1).replace(/\\(.)/g, "$1")
+      : display;
+
+  return { email: scanned.angle.trim(), name: name || undefined };
 }
 
 export function apiAddress(address: string | { email: string; name?: string }) {
