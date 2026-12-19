@@ -7,6 +7,7 @@ import {
 } from "../errors.js";
 import { cloneMetadataRecord, isNonArrayObject, isStringMember } from "../internal/decode.js";
 import { snapshotMessage, snapshotPersonalizedInputForSend } from "../internal/snapshot.js";
+import { emailParts } from "../payloads.js";
 import type {
   EmailAdapter,
   EmailHooks,
@@ -132,10 +133,12 @@ export async function attemptNativePersonalized(
         return { ...personalized, failures: [] };
       }
 
-      const rejectedSet = new Set(personalized.rejected.map((addr) => addr.toLowerCase()));
+      const rejectedSet = new Set(
+        personalized.rejected.map((address) => emailParts(address).email.toLowerCase()),
+      );
 
       const unreported = input.recipients.some(
-        (recipient) => !rejectedSet.has(emailAddressOf(recipient.to).toLowerCase()),
+        (recipient) => !rejectedSet.has(emailParts(recipient.to).email.toLowerCase()),
       );
 
       const failure = new EmailAdapterError(

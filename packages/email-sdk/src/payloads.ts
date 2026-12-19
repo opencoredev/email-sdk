@@ -25,10 +25,13 @@ export function emailParts(address: string | { email: string; name?: string }) {
   const scanned = scanMailbox(address);
 
   if (!scanned) {
-    // Keep accepting a single mailbox with unquoted punctuation in its display name.
-    const match = /^([^"<>@]+)<([^<>]+)>$/.exec(address.trim());
+    // A standalone @ can be part of a display name. Never swallow a leading mailbox in a list.
+    const match = /^([^"<>\r\n]+)<([^<>]+)>$/.exec(address.trim());
+    const name = match?.[1]?.trim();
 
-    if (match) return { email: match[2]?.trim() ?? address.trim(), name: match[1]?.trim() || undefined };
+    if (name && !/\S@|@\S/.test(name) && match?.[2]) {
+      return { email: match[2].trim(), name };
+    }
 
     return { email: address.trim() };
   }

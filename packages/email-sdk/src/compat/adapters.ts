@@ -7,7 +7,7 @@ import type {
   EmailPluginContext as V1EmailPluginContext,
   EmailSendMiddleware as V1EmailSendMiddleware,
 } from "../types.js";
-import { mailboxAddress } from "../internal/address.js";
+import { emailParts } from "../payloads.js";
 import { normalizeAdapterResult } from "../utils.js";
 import type {
   EmailHookEvent,
@@ -60,14 +60,14 @@ export function toV1Adapter(adapter: LegacyEmailAdapter): V1EmailAdapter {
       );
 
       const rejected = result.rejected ?? [];
-      const rejectedSet = new Set(rejected.map((address) => mailboxAddress(address).toLowerCase()));
+      const rejectedSet = new Set(rejected.map((address) => emailParts(address).email.toLowerCase()));
 
       return {
         ...result,
         accepted:
           result.accepted ??
           input.recipients.flatMap((recipient) => {
-            const address = mailboxAddress(recipient.to);
+            const address = emailParts(recipient.to).email;
 
             return rejectedSet.has(address.toLowerCase()) ? [] : [address];
           }),
