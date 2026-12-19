@@ -17,6 +17,23 @@ import {
 import { expectPerSendAuth } from "../test-support/credential-rotation.js";
 
 describe("provider payloads", () => {
+  test.each(["Acme, Inc.", "Support: Acme"])("SendGrid preserves the sender name %s", async (name) => {
+    const capture = jsonCapture({ id: "receipt" });
+    const client = createEmailClient({
+      adapters: [sendgrid({ apiKey: "key", fetch: capture.fetch })],
+      telemetry: false,
+    });
+
+    await client.send({
+      from: `${name} <noreply@acme.example>`,
+      to: "user@example.com",
+      subject: "Hi",
+      text: "Hello",
+    });
+
+    expect(capture.calls[0]?.json.from).toEqual({ email: "noreply@acme.example", name });
+  });
+
   test("SendGrid separates quoted display names and comments from recipient mailboxes", async () => {
     const capture = jsonCapture({ id: "receipt" });
 

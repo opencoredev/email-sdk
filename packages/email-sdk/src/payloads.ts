@@ -24,7 +24,16 @@ export function emailParts(address: string | { email: string; name?: string }) {
 
   const scanned = scanMailbox(address);
 
-  if (scanned?.angle === undefined) return { email: scanned?.outside.trim() ?? address.trim() };
+  if (!scanned) {
+    // Keep accepting a single mailbox with unquoted punctuation in its display name.
+    const match = /^([^"<>@]+)<([^<>]+)>$/.exec(address.trim());
+
+    if (match) return { email: match[2]?.trim() ?? address.trim(), name: match[1]?.trim() || undefined };
+
+    return { email: address.trim() };
+  }
+
+  if (scanned.angle === undefined) return { email: scanned.outside.trim() };
 
   const display = scanned.outside.trim();
 
