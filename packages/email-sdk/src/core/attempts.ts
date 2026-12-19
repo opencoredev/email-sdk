@@ -18,7 +18,8 @@ import type {
   EmailNativeSendOptions,
   EmailSendResult,
 } from "../types.js";
-import { emailAddressOf, normalizeAdapterResult, toProviderError } from "../utils.js";
+import { emailParts } from "../payloads.js";
+import { normalizeAdapterResult, toProviderError } from "../utils.js";
 import { isAbort, sleep, throwIfAborted } from "./failures.js";
 import {
   cloneAdapterError,
@@ -231,7 +232,7 @@ export async function attemptAdapter(input: AttemptInput): Promise<EmailSendResu
 
     if (
       recipient !== undefined &&
-      result.rejected?.some((address) => emailAddressOf(address).toLowerCase() === recipient)
+      result.rejected?.some((address) => emailParts(address).email.toLowerCase() === recipient)
     ) {
       const failure = new EmailAdapterError(`${input.adapter.name} rejected the recipient.`, {
         adapter: input.adapter.name,

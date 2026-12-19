@@ -53,6 +53,33 @@ describe("expanded personalized receipts", () => {
     });
   });
 
+  test("matches punctuated display names with bare mailbox rejections in either direction", async () => {
+    const named = "Lovelace, Ada <ada@example.com>";
+    const bare = "ada@example.com";
+
+    for (const [to, rejection] of [[named, bare], [bare, named]] as const) {
+      const client = createEmailClient({
+        adapters: [
+          adapter("primary", (value) =>
+            value.to === "linus@example.com"
+              ? { adapter: "primary", id: "sent" }
+              : { adapter: "primary", rejected: [rejection] },
+          ),
+        ],
+      });
+
+      await expect(
+        client.sendPersonalized({
+          message: input.message,
+          recipients: [
+            { to, variables: { name: "Ada" } },
+            { to: "linus@example.com", variables: { name: "Linus" } },
+          ],
+        }),
+      ).resolves.toMatchObject({ accepted: ["linus@example.com"], rejected: [bare] });
+    }
+  });
+
   test("a resolved rejection cannot erase an earlier unknown attempt", async () => {
     const client = createEmailClient({
       adapters: [

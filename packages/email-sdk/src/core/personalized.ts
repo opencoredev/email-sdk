@@ -20,7 +20,7 @@ import type {
   EmailNativeSendOptions,
   EmailSendResult,
 } from "../types.js";
-import { emailAddressOf, isValidAddress, normalizePersonalizedAdapterResult } from "../utils.js";
+import { isValidAddress, normalizePersonalizedAdapterResult } from "../utils.js";
 import {
   attemptAdapter,
   defaultDelay,
@@ -252,7 +252,7 @@ export async function attemptExpandedPersonalized(
   let firstResult: EmailSendResult | undefined;
 
   for (const { recipient, message } of expanded) {
-    const address = emailAddressOf(recipient.to);
+    const address = emailParts(recipient.to).email;
 
     try {
       const result = await attemptAdapter({
@@ -360,7 +360,7 @@ export function validatePersonalizedInput(input: EmailPersonalizedInput) {
       throw new EmailValidationError("Personalized recipients require a valid email address.");
     }
 
-    const address = emailAddressOf(recipient.to).toLowerCase();
+    const address = emailParts(recipient.to).email.toLowerCase();
 
     if (!address)
       throw new EmailValidationError("Personalized recipients require an email address.");
