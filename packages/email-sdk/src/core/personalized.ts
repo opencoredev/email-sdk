@@ -7,6 +7,7 @@ import {
 } from "../errors.js";
 import { cloneMetadataRecord, isNonArrayObject, isStringMember } from "../internal/decode.js";
 import { snapshotMessage, snapshotPersonalizedInputForSend } from "../internal/snapshot.js";
+import { emailParts } from "../payloads.js";
 import type {
   EmailAdapter,
   EmailHooks,
@@ -19,7 +20,7 @@ import type {
   EmailNativeSendOptions,
   EmailSendResult,
 } from "../types.js";
-import { emailAddressOf, isValidAddress, normalizePersonalizedAdapterResult } from "../utils.js";
+import { isValidAddress, normalizePersonalizedAdapterResult } from "../utils.js";
 import {
   attemptAdapter,
   defaultDelay,
@@ -73,6 +74,7 @@ export async function attemptNativePersonalized(
       );
 
     await invokeHooks(hooks, "beforeSend", freshEvent);
+    throwIfAborted(sendOptions?.signal);
 
     try {
       const attemptInput = snapshotPersonalizedInputForSend(input);
@@ -131,10 +133,12 @@ export async function attemptNativePersonalized(
         return { ...personalized, failures: [] };
       }
 
-      const rejectedSet = new Set(personalized.rejected.map((addr) => addr.toLowerCase()));
+      const rejectedSet = new Set(
+        personalized.rejected.map((address) => emailParts(address).email.toLowerCase()),
+      );
 
       const unreported = input.recipients.some(
-        (recipient) => !rejectedSet.has(emailAddressOf(recipient.to).toLowerCase()),
+        (recipient) => !rejectedSet.has(emailParts(recipient.to).email.toLowerCase()),
       );
 
       const failure = new EmailAdapterError(
@@ -248,7 +252,7 @@ export async function attemptExpandedPersonalized(
   let firstResult: EmailSendResult | undefined;
 
   for (const { recipient, message } of expanded) {
-    const address = emailAddressOf(recipient.to);
+    const address = emailParts(recipient.to).email;
 
     try {
       const result = await attemptAdapter({
@@ -265,7 +269,7 @@ export async function attemptExpandedPersonalized(
         hooks,
         middleware,
         measureAttempt,
-        path: "personalized_expanded",
+        expandedRecipient: address,
       });
 
       firstResult ??= result;
@@ -356,7 +360,7 @@ export function validatePersonalizedInput(input: EmailPersonalizedInput) {
       throw new EmailValidationError("Personalized recipients require a valid email address.");
     }
 
-    const address = emailAddressOf(recipient.to).toLowerCase();
+    const address = emailParts(recipient.to).email.toLowerCase();
 
     if (!address)
       throw new EmailValidationError("Personalized recipients require an email address.");

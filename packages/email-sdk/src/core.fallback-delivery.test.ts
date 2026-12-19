@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { cloudflare } from "./cloudflare.js";
 import { createEmailClient } from "./core.js";
 import { EmailAllRecipientsFailedError, EmailRouteError } from "./errors.js";
+import { primitive } from "./primitive.js";
 import { resend } from "./resend.js";
 import { sendgrid } from "./sendgrid.js";
 import { memoryAdapter } from "./testing.js";
 import type { EmailAdapter } from "./types.js";
+import { jsonCapture } from "../test-support/adapter-fixtures.js";
 import { message } from "../test-support/core-fixtures.js";
 import { rejectionOf } from "../test-support/assertions.js";
 import { stubFetch } from "../test-support/fetch.js";
@@ -118,6 +121,35 @@ describe("default fallback policy with real HTTP adapters", () => {
       { to: "b@example.com", variables: { name: "B" } },
     ],
   };
+
+  test.each(["cloudflare", "primitive"])(
+    "%s falls back after an explicit rejection in a successful HTTP response",
+    async (provider) => {
+      const rejected = ["a@example.com"];
+
+      const capture = jsonCapture(
+        provider === "cloudflare"
+          ? { success: true, result: { delivered: [], queued: [], permanent_bounces: rejected } }
+          : { data: { accepted: [], rejected } },
+      );
+
+      const primary =
+        provider === "cloudflare"
+          ? cloudflare({ accountId: "account", apiToken: "key", fetch: capture.fetch })
+          : primitive({ apiKey: "key", fetch: capture.fetch });
+
+      const { client, backup } = clientFor(primary);
+
+      const result = await client.sendPersonalized({
+        message: personalizedInput.message,
+        recipients: [{ to: "a@example.com", variables: { name: "A" } }],
+      });
+
+      expect(result.adapter).toBe("backup");
+      expect(capture.calls).toHaveLength(1);
+      expect(backup.raw?.sent).toHaveLength(1);
+    },
+  );
 
   test("native personalized 422 falls back to the next adapter", async () => {
     const primary = scriptedFetch([{ status: 422 }]);

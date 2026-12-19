@@ -34,6 +34,79 @@ function untypedResult<const Name extends string>(result: { adapter: Name; id?: 
   return result as EmailPersonalizedResult<Name>;
 }
 
+describe("expanded personalized receipts", () => {
+  test("keeps resolved rejections out of accepted and returns the first successful receipt", async () => {
+    const client = createEmailClient({
+      adapters: [
+        adapter("primary", (value) =>
+          value.to === "ada@example.com"
+            ? { adapter: "primary", id: "bounce", rejected: ["ada@example.com"] }
+            : { adapter: "primary", id: "sent", accepted: ["linus@example.com"] },
+        ),
+      ],
+    });
+
+    await expect(client.sendPersonalized(input)).resolves.toMatchObject({
+      id: "sent",
+      accepted: ["linus@example.com"],
+      rejected: ["ada@example.com"],
+    });
+  });
+
+  test("matches punctuated display names with bare mailbox rejections in either direction", async () => {
+    const named = "Lovelace, Ada <ada@example.com>";
+    const bare = "ada@example.com";
+
+    for (const [to, rejection] of [[named, bare], [bare, named]] as const) {
+      const client = createEmailClient({
+        adapters: [
+          adapter("primary", (value) =>
+            value.to === "linus@example.com"
+              ? { adapter: "primary", id: "sent" }
+              : { adapter: "primary", rejected: [rejection] },
+          ),
+        ],
+      });
+
+      await expect(
+        client.sendPersonalized({
+          message: input.message,
+          recipients: [
+            { to, variables: { name: "Ada" } },
+            { to: "linus@example.com", variables: { name: "Linus" } },
+          ],
+        }),
+      ).resolves.toMatchObject({ accepted: ["linus@example.com"], rejected: [bare] });
+    }
+  });
+
+  test("a resolved rejection cannot erase an earlier unknown attempt", async () => {
+    const client = createEmailClient({
+      adapters: [
+        adapter("primary", (value, context) => {
+          if (context.attempt === 1) {
+            throw new EmailAdapterError("timeout", {
+              adapter: "primary",
+              delivery: "unknown",
+              retryable: true,
+            });
+          }
+
+          return { adapter: "primary", accepted: [], rejected: [String(value.to)] };
+        }),
+        adapter("backup"),
+      ],
+      retry: { maxAttempts: 2, delay: () => 0 },
+      fallback: { adapters: ["backup"] },
+    });
+
+    await expect(client.sendPersonalized(input)).rejects.toMatchObject({
+      code: "all_recipients_failed",
+      failures: [{ delivery: "unknown" }, { delivery: "unknown" }],
+    });
+  });
+});
+
 describe("native personalized results", () => {
   test("a result without accepted fails as an adapter error, not a TypeError", async () => {
     const client = createEmailClient({

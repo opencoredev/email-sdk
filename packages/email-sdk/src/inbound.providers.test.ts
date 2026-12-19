@@ -10,6 +10,7 @@ import {
   fetchResendInboundEmail,
   parseBrevoInbound,
   parseCloudflareInbound,
+  parseInbound,
   parseJetEmailInbound,
   parseLettermintInbound,
   parseLettrInbound,
@@ -845,4 +846,22 @@ describe("quoted id-left threading fallbacks", () => {
     expect(parseJetEmailInbound({ body: JSON.stringify({ uid: "u1", messageId: '"a b"@example.com' }) }).messageId).toBe('"a b"@example.com');
     expect(parseJetEmailInbound({ body: JSON.stringify({ uid: "u1", messageId: '<"a>b"@example.com>' }) }).messageId).toBe('"a>b"@example.com');
   });
+});
+
+describe("empty inbound header values", () => {
+  const values = ["", "two", ""];
+
+  for (const [provider, payload] of [
+    ["postmark", { Headers: values.map(Value => ({ Name: "X-Label", Value })) }],
+    ["lettermint", { event: "message.inbound", data: { headers: values.map(value => ({ name: "X-Label", value })) } }],
+    ["brevo", { items: [{ Headers: { "X-Label": values } }] }],
+  ] as const) {
+    test(`${provider} keeps empty values in message order`, async () => {
+      const [email] = await parseInbound(provider, { body: JSON.stringify(payload) });
+
+      expect(email?.headers.getAll("x-label")).toEqual(values);
+      expect(email?.headers.get("X-Label")).toBe("");
+      expect(email?.headers.has("X-LABEL")).toBe(true);
+    });
+  }
 });

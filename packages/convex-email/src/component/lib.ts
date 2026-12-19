@@ -273,6 +273,12 @@ export const markProcessing = mutation({
     }
 
     const now = Date.now();
+
+    // A second job from an earlier sweep can wake during this attempt's backoff.
+    if (email.nextAttemptAt !== undefined && email.nextAttemptAt > now) {
+      return null;
+    }
+
     const attemptCount = email.attemptCount + 1;
     const processingLease = (email.processingLease ?? 0) + 1;
     await ctx.db.patch(args.emailId, {
@@ -466,7 +472,15 @@ export const recordWebhook = internalMutation({
       )
       .first();
 
-    if (existing) {
+    // A webhook can arrive before markSent stores the provider id. Only retry the
+    // lookup for a still-unlinked delivery of the same event and message.
+    if (
+      existing &&
+      (existing.emailId !== undefined ||
+        !args.providerMessageId ||
+        existing.providerMessageId !== args.providerMessageId ||
+        existing.event !== args.event)
+    ) {
       return { ok: true, duplicate: true };
     }
 
@@ -481,16 +495,20 @@ export const recordWebhook = internalMutation({
 
     const now = Date.now();
 
-    await ctx.db.insert("webhookDeliveries", {
-      provider: args.provider,
-      deliveryId: args.deliveryId,
-      emailId: email?._id,
-      providerMessageId: args.providerMessageId,
-      event: args.event,
-      receivedAt: now,
-      processedAt: now,
-      status: "processed",
-    });
+    if (!existing) {
+      await ctx.db.insert("webhookDeliveries", {
+        provider: args.provider,
+        deliveryId: args.deliveryId,
+        emailId: email?._id,
+        providerMessageId: args.providerMessageId,
+        event: args.event,
+        receivedAt: now,
+        processedAt: now,
+        status: "processed",
+      });
+    } else if (email) {
+      await ctx.db.patch(existing._id, { emailId: email._id, processedAt: now });
+    }
 
     if (email) {
       await insertEvent(ctx, {
@@ -503,7 +521,7 @@ export const recordWebhook = internalMutation({
       await applyDeliveryStatus(ctx, email, args.event, now);
     }
 
-    return { ok: true };
+    return existing ? { ok: true, duplicate: true } : { ok: true };
   },
 });
 
@@ -865,29 +883,42 @@ async function cleanupExpiredEmailRecords(ctx: MutationCtx, now: number, limit: 
       (email.status === "sent" || email.status === "failed" || email.status === "canceled"),
   );
 
+  // Share the child deletion budgets across the sweep. Read one extra row to
+  // distinguish a full but complete page from one that needs another sweep.
+  let eventBudget = 1_000;
+  let deliveryBudget = 1_000;
+  let deleted = 0;
+
   for (const email of expired) {
     const events = await ctx.db
       .query("emailEvents")
       .withIndex("by_emailId_and_createdAt", (q) => q.eq("emailId", email._id))
-      .take(1_000);
+      .take(eventBudget + 1);
 
     const deliveries = await ctx.db
       .query("webhookDeliveries")
       .withIndex("by_emailId", (q) => q.eq("emailId", email._id))
-      .take(1_000);
+      .take(deliveryBudget + 1);
 
-    for (const event of events) {
+    for (const event of events.slice(0, eventBudget)) {
       await ctx.db.delete(event._id);
     }
 
-    for (const delivery of deliveries) {
+    for (const delivery of deliveries.slice(0, deliveryBudget)) {
       await ctx.db.delete(delivery._id);
     }
 
+    if (events.length > eventBudget || deliveries.length > deliveryBudget) {
+      break;
+    }
+
     await ctx.db.delete(email._id);
+    deleted += 1;
+    eventBudget -= events.length;
+    deliveryBudget -= deliveries.length;
   }
 
-  return expired.length;
+  return deleted;
 }
 
 type RetryScheduledPayload = {

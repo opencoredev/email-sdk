@@ -18,6 +18,7 @@ import type {
   EmailNativeSendOptions,
   EmailSendResult,
 } from "../types.js";
+import { emailParts } from "../payloads.js";
 import { normalizeAdapterResult, toProviderError } from "../utils.js";
 import { isAbort, sleep, throwIfAborted } from "./failures.js";
 import {
@@ -124,7 +125,7 @@ export type AttemptInput = {
   hooks: readonly EmailHooks[];
   middleware: readonly EmailSendMiddleware[];
   measureAttempt: MeasureAttempt;
-  path?: Exclude<AttemptPath, "personalized_native">;
+  expandedRecipient?: string;
 };
 
 export class AttemptFailure {
@@ -159,7 +160,10 @@ export async function attemptAdapter(input: AttemptInput): Promise<EmailSendResu
 
     const beforeSend = invokeHooks(input.hooks, "beforeSend", freshEvent);
 
-    if (beforeSend) await beforeSend;
+    if (beforeSend) {
+      await beforeSend;
+      throwIfAborted(input.options?.signal);
+    }
 
     let result: EmailSendResult;
     const native = nativeEntryFor(input.options?.native, input.adapter.name);
@@ -173,7 +177,7 @@ export async function attemptAdapter(input: AttemptInput): Promise<EmailSendResu
 
       result = await input.measureAttempt(
         input.adapter,
-        input.path ?? "single",
+        input.expandedRecipient === undefined ? "single" : "personalized_expanded",
         recipientCount(input.message),
         async () =>
           normalizeAdapterResult(
@@ -220,6 +224,22 @@ export async function attemptAdapter(input: AttemptInput): Promise<EmailSendResu
       }));
       await sleep(delayMs, input.options?.signal);
       continue;
+    }
+
+    // A resolved single send can still report a bounce. For expanded sends this is
+    // the entire attempt, so route it through the per-recipient failure path.
+    const recipient = input.expandedRecipient?.toLowerCase();
+
+    if (
+      recipient !== undefined &&
+      result.rejected?.some((address) => emailParts(address).email.toLowerCase() === recipient)
+    ) {
+      const failure = new EmailAdapterError(`${input.adapter.name} rejected the recipient.`, {
+        adapter: input.adapter.name,
+        delivery: earlierOutcomeUnknown || result.accepted?.length ? "unknown" : "not_sent",
+      });
+
+      throw new AttemptFailure(failure, attempt);
     }
 
     const snapshotResult = (): EmailSendResult => {

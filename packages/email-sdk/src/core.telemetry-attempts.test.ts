@@ -543,10 +543,13 @@ describe("createEmailClient v1", () => {
         ],
       });
 
-      await client.sendPersonalized({
-        message,
-        recipients: [{ to: "a@example.com", variables: {} }],
-      });
+      await expect(
+        client.sendPersonalized({
+          message,
+          recipients: [{ to: "a@example.com", variables: {} }],
+        }),
+      ).rejects.toBeInstanceOf(EmailAllRecipientsFailedError);
+
       expect(
         capture.events.find((item) => item.event === "email adapter attempted")?.properties,
       ).toMatchObject({

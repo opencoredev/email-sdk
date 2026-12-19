@@ -17,7 +17,7 @@ type ScannedMailbox = {
  * comment is nested or holds a backslash (Nodemailer parses those differently), or when a `,`,
  * `;`, or `:` outside them makes the string an address list or group.
  */
-function scanMailbox(mailbox: string): ScannedMailbox | undefined {
+export function scanMailbox(mailbox: string): ScannedMailbox | undefined {
   let outside = "";
   let angle: string | undefined;
   let inAngle = false;

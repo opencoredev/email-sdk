@@ -65,7 +65,7 @@ function emailFromData(data: JsonObject, root: JsonObject, options: InboundFetch
   const headers = new InboundHeaders(jsonList(data.headers).flatMap(entry => {
     const item = jsonObject(entry);
     const name = jsonText(item?.name);
-    const value = jsonText(item?.value);
+    const value = jsonContent(item?.value);
 
     return name && value !== undefined ? [{ name, value }] : [];
   }));

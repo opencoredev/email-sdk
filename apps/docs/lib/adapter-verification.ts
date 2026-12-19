@@ -42,6 +42,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.http-delivery.test.ts",
     "adapters.json-providers.test.ts",
     "cloudflare.workers-bundle.test.ts",
+    "core.fallback-delivery.test.ts",
   ],
   iterable: [
     "adapters.credential-rotation.test.ts",
@@ -129,6 +130,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.field-support.test.ts",
     "adapters.http-delivery.test.ts",
     "adapters.jetemail-primitive-lettermint-lettr.test.ts",
+    "core.fallback-delivery.test.ts",
   ],
   resend: [
     "adapters.field-support.test.ts",

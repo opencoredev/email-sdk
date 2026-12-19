@@ -17,6 +17,62 @@ import {
 import { expectPerSendAuth } from "../test-support/credential-rotation.js";
 
 describe("provider payloads", () => {
+  test.each(["Acme, Inc.", "Support: Acme", "Support @ Acme, Inc."])("SendGrid preserves the sender name %s", async (name) => {
+    const capture = jsonCapture({ id: "receipt" });
+
+    const client = createEmailClient({
+      adapters: [sendgrid({ apiKey: "key", fetch: capture.fetch })],
+      telemetry: false,
+    });
+
+    await client.send({
+      from: `${name} <noreply@acme.example>`,
+      to: "user@example.com",
+      subject: "Hi",
+      text: "Hello",
+    });
+
+    expect(capture.calls[0]?.json.from).toEqual({ email: "noreply@acme.example", name });
+  });
+
+  test("SendGrid does not collapse a sender list into its final mailbox", async () => {
+    const capture = jsonCapture({ id: "receipt" });
+
+    const client = createEmailClient({
+      adapters: [sendgrid({ apiKey: "key", fetch: capture.fetch })],
+      telemetry: false,
+    });
+
+    const from = "first@example.com, Ada <ada@example.com>";
+
+    await client.send({ from, to: "user@example.com", subject: "Hi", text: "Hello" });
+
+    expect(capture.calls[0]?.json.from).toEqual({ email: from });
+  });
+
+  test("SendGrid separates quoted display names and comments from recipient mailboxes", async () => {
+    const capture = jsonCapture({ id: "receipt" });
+
+    const client = createEmailClient({
+      adapters: [sendgrid({ apiKey: "key", fetch: capture.fetch })],
+      telemetry: false,
+    });
+
+    const result = await client.sendPersonalized({
+      message: { from: message.from, subject: "Hi", text: "Hello" },
+      recipients: [
+        { to: '"Ada <team>" <ada@example.com>', variables: {} },
+        { to: "Linus <linus@example.com> (work)", variables: {} },
+      ],
+    });
+
+    expect(result.accepted).toEqual(["ada@example.com", "linus@example.com"]);
+    expect(capture.calls[0]?.json.personalizations).toMatchObject([
+      { to: [{ email: "ada@example.com", name: "Ada <team>" }] },
+      { to: [{ email: "linus@example.com", name: "Linus" }] },
+    ]);
+  });
+
   test("Resend maps normalized fields and encodes attachments", async () => {
     const capture = jsonCapture({ id: "res_123" });
 

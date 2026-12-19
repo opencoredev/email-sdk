@@ -7,7 +7,7 @@ import type {
   EmailSendOptions as V1EmailSendOptions,
   EmailSendResult as V1EmailSendResult,
 } from "../types.js";
-import { isStringMember } from "../internal/decode.js";
+import { emailParts } from "../payloads.js";
 import type { EmailAddress, EmailMessage, LegacyEmailResult, SendOptions } from "../compat.js";
 import { warnOnce } from "./warn.js";
 
@@ -123,7 +123,7 @@ export function toPersonalizedInput(message: EmailMessage): EmailPersonalizedInp
 
   const recipients = (Array.isArray(to) ? to : [to]).map((address) => ({
     to: address,
-    variables: recipientVariables[mailbox(address)] ?? {},
+    variables: recipientVariables[emailParts(address).email] ?? {},
   }));
 
   return {
@@ -138,15 +138,9 @@ export function toLegacyBulkMessage(input: EmailPersonalizedInput): EmailMessage
   return {
     ...toLegacyMessage({ ...input.message, to }),
     recipientVariables: Object.fromEntries(
-      input.recipients.map((recipient) => [mailbox(recipient.to), recipient.variables]),
+      input.recipients.map((recipient) => [emailParts(recipient.to).email, recipient.variables]),
     ),
   };
-}
-
-export function mailbox(address: EmailAddress): string {
-  return isStringMember(address)
-    ? (address.match(/<([^>]+)>/)?.[1] ?? address).trim()
-    : address.email;
 }
 
 export function withLegacyResult(result: V1EmailSendResult): LegacyEmailResult {
