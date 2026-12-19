@@ -5,6 +5,7 @@ import { createManualClock, createMemoryWorkflowStore, createWorkflowEngine, def
 test.each([1, 2])("resumeDue stays within a fractional limit with concurrency %i", async (concurrency) => {
   const clock = createManualClock();
   const workflow = defineWorkflow({ name: "delay", run: async (ctx) => await ctx.sleep("wait", "1d") });
+
   const engine = createWorkflowEngine({
     clock,
     store: createMemoryWorkflowStore(),

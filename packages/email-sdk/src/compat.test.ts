@@ -177,9 +177,7 @@ describe("compat client", () => {
     expect(results[1]).toMatchObject({ ok: false, error: { code: "all_recipients_failed" } });
   });
 
-  test("quoted display names keep bulk variables keyed by mailbox", async () => {
-    const batches: unknown[] = [];
-
+  test("named bulk rejections with no acceptances try the backup", async () => {
     const client = createEmailClient({
       providers: [
         {
@@ -187,27 +185,56 @@ describe("compat client", () => {
           send() {
             throw new Error("expected sendBulk");
           },
-          sendBulk(batch) {
-            batches.push(batch.recipientVariables);
-
-            return { provider: "legacy" };
+          sendBulk() {
+            return { provider: "legacy", rejected: ["Ada <ADA@example.com>"] };
           },
         },
+        { name: "backup", send: () => ({ provider: "backup" }) },
       ],
+      fallback: ["backup"],
       telemetry: false,
     });
 
     const recipientVariables = { "ada@example.com": { name: "Ada" } };
 
-    const result = await client.send({
-      ...message,
-      to: '"Ada <team>" <ada@example.com>',
-      recipientVariables,
-    });
-
-    expect(batches).toEqual([recipientVariables]);
-    expect(result.accepted).toEqual(["ada@example.com"]);
+    await expect(client.send({ ...message, to: "ada@example.com", recipientVariables }))
+      .resolves.toMatchObject({ provider: "backup", accepted: ["ada@example.com"] });
   });
+
+  test.each(['"Ada <team>" <ada@example.com>', "Lovelace, Ada <ada@example.com>"])(
+    "keeps bulk variables keyed by mailbox for %s",
+    async (to) => {
+      const batches: unknown[] = [];
+
+      const client = createEmailClient({
+        providers: [
+          {
+            name: "legacy",
+            send() {
+              throw new Error("expected sendBulk");
+            },
+            sendBulk(batch) {
+              batches.push(batch.recipientVariables);
+
+              return { provider: "legacy" };
+            },
+          },
+        ],
+        telemetry: false,
+      });
+
+      const recipientVariables = { "ada@example.com": { name: "Ada" } };
+
+      const result = await client.send({
+        ...message,
+        to,
+        recipientVariables,
+      });
+
+      expect(batches).toEqual([recipientVariables]);
+      expect(result.accepted).toEqual(["ada@example.com"]);
+    },
+  );
 
   test("preserves recipientVariables in sendBatch", async () => {
     const batches: unknown[] = [];

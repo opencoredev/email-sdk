@@ -730,9 +730,11 @@ describe("convex-email component", () => {
 
       // Convex can advance transaction time even while the test clock is frozen.
       const queued = await t.query(api.lib.status, { emailId });
-      const retryAt = queued?.nextAttemptAt;
 
-      if (typeof retryAt !== "number") throw new Error("Expected a scheduled retry.");
+      if (queued?.nextAttemptAt === undefined) throw new Error("Expected a scheduled retry.");
+
+      const retryAt = queued.nextAttemptAt;
+
       expect(retryAt).toBe(queued.updatedAt + 1_000);
 
       Date.now = () => retryAt - 1;
