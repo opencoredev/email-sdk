@@ -728,15 +728,20 @@ describe("convex-email component", () => {
         retryable: true,
       });
 
+      // A duplicate wake must not start lease 2 during the default one-second backoff.
+      Date.now = () => startedAt + 999;
+      expect(await t.mutation(api.lib.markProcessing, { emailId })).toBeNull();
+      Date.now = () => startedAt + 1_000;
+
       // Lease 2 reached resend and then the worker stopped.
-      await t.mutation(api.lib.markProcessing, { emailId });
+      expect(await t.mutation(api.lib.markProcessing, { emailId })).toMatchObject({ processingLease: 2 });
       await t.mutation(api.lib.recordProviderAttempt, {
         emailId,
         processingLease: 2,
         adapter: "resend",
         attempt: 1,
       });
-      Date.now = () => startedAt + 10 * 60 * 1_000 + 1;
+      Date.now = () => startedAt + 1_000 + 10 * 60 * 1_000 + 1;
       await t.mutation(api.lib.processDueEmails, { limit: 25 });
 
       const status = await t.query(api.lib.status, { emailId });
@@ -999,6 +1004,44 @@ describe("convex-email component", () => {
 
     expect(first).toEqual({ ok: true });
     expect(second).toEqual({ ok: true, duplicate: true });
+  });
+
+  test("an early bounce links once when redelivered after the provider id is known", async () => {
+    const t = createTest();
+
+    const emailId = await t.mutation(api.lib.enqueue, {
+      sender: SENDER,
+      ...message,
+      adapters: [{ kind: "resend" }],
+      adapter: "resend",
+    });
+
+    await t.mutation(api.lib.markProcessing, { emailId });
+
+    const bounce = {
+      provider: "resend",
+      headers: { "svix-id": "bounce" },
+      body: JSON.stringify({ type: "email.bounced", data: { email_id: "msg" } }),
+    };
+
+    expect(await t.action(api.worker.handleWebhook, bounce)).toEqual({ ok: true });
+    await t.mutation(api.lib.markSent, {
+      emailId,
+      processingLease: 1,
+      response: { adapter: "resend", id: "msg" },
+    });
+
+    for (let retry = 0; retry < 2; retry += 1) {
+      expect(await t.action(api.worker.handleWebhook, bounce)).toEqual({ ok: true, duplicate: true });
+    }
+
+    const events = await t.query(api.lib.listEvents, { emailId });
+
+    expect(events.filter((event) => event.type === "webhook")).toHaveLength(1);
+    expect((await t.query(api.lib.status, { emailId }))?.deliveryStatus).toBe("bounced");
+    expect(await t.run((ctx) => ctx.db.query("webhookDeliveries").collect())).toMatchObject([
+      { emailId, deliveryId: "bounce" },
+    ]);
   });
 
   test("deduplicates generic webhooks without provider delivery ids", async () => {
@@ -1492,6 +1535,40 @@ describe("convex-email component", () => {
     } finally {
       Date.now = originalNow;
     }
+  });
+
+  test("cleanupAfterDays keeps the parent until all its history has been pruned", async () => {
+    const t = createTest();
+    const { emailId, providerMessageId } = await sendToSent(t);
+
+    await t.mutation(api.lib.setConfig, { config: { cleanupAfterDays: 1 } });
+    await t.run(async (ctx) => {
+      const id = ctx.db.normalizeId("emails", emailId);
+
+      if (!id) throw new Error("Expected an email id.");
+
+      await ctx.db.patch(id, { terminalAt: 1_000 });
+
+      for (let i = 0; i < 1_001; i += 1) {
+        await ctx.db.insert("emailEvents", { emailId: id, type: "webhook", createdAt: 1_000 });
+        await ctx.db.insert("webhookDeliveries", {
+          emailId: id,
+          provider: "resend",
+          providerMessageId,
+          deliveryId: String(i),
+          event: "opened",
+          receivedAt: 1_000,
+          status: "processed",
+        });
+      }
+    });
+
+    expect(await t.mutation(api.lib.cleanupExpiredEmails, {})).toBe(0);
+    expect(await t.query(api.lib.status, { emailId })).not.toBeNull();
+    expect(await t.mutation(api.lib.cleanupExpiredEmails, {})).toBe(1);
+    expect(await t.query(api.lib.status, { emailId })).toBeNull();
+    expect(await t.run((ctx) => ctx.db.query("emailEvents").collect())).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("webhookDeliveries").collect())).toEqual([]);
   });
 
   test("cleanupAfterDays keeps non-terminal emails", async () => {

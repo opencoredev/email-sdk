@@ -104,6 +104,75 @@ describe("createEmailClient v1", () => {
     expect(error.failures.map((failure) => failure.adapter)).toEqual(["one", "two"]);
   });
 
+  test.each(["single", "expanded", "native"])(
+    "cancellation during beforeSend stops the %s retry before dispatch",
+    async (path) => {
+      const controller = new AbortController();
+      let calls = 0;
+
+      function send(): never {
+        calls += 1;
+
+        throw new EmailAdapterError("retry", {
+          adapter: "primary",
+          retryable: true,
+          delivery: "not_sent",
+        });
+      }
+
+      const client = createEmailClient({
+        adapters: [
+          adapter("primary", send, path === "native" ? { sendPersonalized: send } : {}),
+        ],
+        retry: { maxAttempts: 2, delay: () => 0 },
+        hooks: {
+          async beforeSend({ attempt }) {
+            if (attempt === 2) controller.abort();
+          },
+        },
+      });
+
+      const options = { signal: controller.signal };
+
+      const sending =
+        path === "single"
+          ? client.send(message, options)
+          : client.sendPersonalized(
+              { message, recipients: [{ to: "user@example.com", variables: {} }] },
+              options,
+            );
+
+      await expect(sending).rejects.toBeInstanceOf(EmailAbortError);
+      expect(calls).toBe(1);
+    },
+  );
+
+  test("aborting in onRetry skips the pending backoff", async () => {
+    const controller = new AbortController();
+
+    const client = createEmailClient({
+      adapters: [
+        adapter("primary", () => {
+          throw new EmailAdapterError("retry", {
+            adapter: "primary",
+            retryable: true,
+            delivery: "not_sent",
+          });
+        }),
+      ],
+      retry: { maxAttempts: 2, delay: () => 10_000 },
+      hooks: {
+        async onRetry() {
+          controller.abort();
+        },
+      },
+    });
+
+    await expect(client.send(message, { signal: controller.signal })).rejects.toBeInstanceOf(
+      EmailAbortError,
+    );
+  }, 1_000);
+
   test("aborts during backoff without retrying or falling back", async () => {
     const controller = new AbortController();
     let primaryCalls = 0;

@@ -1802,6 +1802,78 @@ describe("workflows: review regressions", () => {
     expect(sender.deliveries.map((delivery) => delivery.message.to).sort()).toEqual([ada.email, grace.email]);
   });
 
+  test("resumeDue waits for a started run before rejecting a failed next page", async () => {
+    const { workflow, entered, release } = hangingWorkflow(["run-1"]);
+    const clock = createManualClock(start);
+    const store = createMemoryWorkflowStore();
+    const failure = new Error("page unavailable");
+
+    const engine = createWorkflowEngine({
+      email: recordingSender(),
+      clock,
+      workflows: [workflow],
+      store: {
+        ...store,
+        async listDue(now, limit, cursor) {
+          if (cursor !== undefined) throw failure;
+
+          return await store.listDue(now, Math.min(1, limit));
+        },
+      },
+    });
+
+    await engine.start(workflow, ada, { id: "run-1" });
+    await engine.start(workflow, grace, { id: "run-2" });
+    clock.advance("1d");
+
+    const batch = engine.resumeDue({ limit: 2, concurrency: 2 });
+
+    try {
+      expect(await settledSoon(batch)).toBe("pending");
+      expect(entered).toEqual(["run-1"]);
+    } finally {
+      release();
+    }
+
+    await expect(batch).rejects.toBe(failure);
+    expect((await engine.get("run-1"))?.status).toBe("completed");
+    expect((await engine.get("run-2"))?.status).toBe("waiting");
+  });
+
+  test("resumeDue reports both a failed listing and a failed run", async () => {
+    const clock = createManualClock(start);
+    const store = createMemoryWorkflowStore();
+    const listingError = new Error("page unavailable");
+    const runError = new Error("run unavailable");
+
+    const engine = createWorkflowEngine({
+      email: recordingSender(),
+      clock,
+      workflows: [linear],
+      store: {
+        ...store,
+        async get() {
+          throw runError;
+        },
+        async listDue(now, limit, cursor) {
+          if (cursor !== undefined) throw listingError;
+
+          return await store.listDue(now, Math.min(1, limit));
+        },
+      },
+    });
+
+    const writer = createWorkflowEngine({ email: recordingSender(), store, clock, workflows: [linear] });
+
+    await writer.start(linear, ada, { id: "run-1" });
+    await writer.start(linear, grace, { id: "run-2" });
+    clock.advance("2d");
+
+    await expect(engine.resumeDue({ limit: 2, concurrency: 2 })).rejects.toMatchObject({
+      errors: expect.arrayContaining([runError, listingError]),
+    });
+  });
+
   test("resumeDue starts at most `concurrency` runs at once", async () => {
     const { workflow, entered, release } = hangingWorkflow(["run-1", "run-2", "run-3"]);
     const clock = createManualClock(start);

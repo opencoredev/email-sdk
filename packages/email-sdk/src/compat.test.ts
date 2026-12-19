@@ -144,6 +144,71 @@ describe("compat client", () => {
     expect(client.pluginValue).toBe("legacy");
   });
 
+  test("omitted bulk acceptances exclude rejected recipients", async () => {
+    const first = "ada@example.com";
+    const second = "linus@example.com";
+
+    const client = createEmailClient({
+      providers: [
+        {
+          name: "legacy",
+          send() {
+            throw new Error("expected sendBulk");
+          },
+          sendBulk() {
+            return { provider: "legacy", rejected: [first] };
+          },
+        },
+      ],
+      telemetry: false,
+    });
+
+    const recipientVariables = { [first]: { name: "Ada" }, [second]: { name: "Linus" } };
+
+    const results = await client.sendBatch([
+      { ...message, to: [first, second], recipientVariables },
+      { ...message, to: first, recipientVariables: { [first]: { name: "Ada" } } },
+    ]);
+
+    expect(results[0]).toMatchObject({
+      ok: true,
+      response: { accepted: [second], rejected: [first] },
+    });
+    expect(results[1]).toMatchObject({ ok: false, error: { code: "all_recipients_failed" } });
+  });
+
+  test("quoted display names keep bulk variables keyed by mailbox", async () => {
+    const batches: unknown[] = [];
+
+    const client = createEmailClient({
+      providers: [
+        {
+          name: "legacy",
+          send() {
+            throw new Error("expected sendBulk");
+          },
+          sendBulk(batch) {
+            batches.push(batch.recipientVariables);
+
+            return { provider: "legacy" };
+          },
+        },
+      ],
+      telemetry: false,
+    });
+
+    const recipientVariables = { "ada@example.com": { name: "Ada" } };
+
+    const result = await client.send({
+      ...message,
+      to: '"Ada <team>" <ada@example.com>',
+      recipientVariables,
+    });
+
+    expect(batches).toEqual([recipientVariables]);
+    expect(result.accepted).toEqual(["ada@example.com"]);
+  });
+
   test("preserves recipientVariables in sendBatch", async () => {
     const batches: unknown[] = [];
 
