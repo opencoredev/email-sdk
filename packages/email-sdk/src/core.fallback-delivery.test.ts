@@ -147,7 +147,7 @@ describe("default fallback policy with real HTTP adapters", () => {
 
       expect(result.adapter).toBe("backup");
       expect(capture.calls).toHaveLength(1);
-      expect(backup.raw.sent).toHaveLength(1);
+      expect(backup.raw?.sent).toHaveLength(1);
     },
   );
 

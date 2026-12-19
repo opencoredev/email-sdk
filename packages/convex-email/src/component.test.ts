@@ -728,10 +728,16 @@ describe("convex-email component", () => {
         retryable: true,
       });
 
-      // A duplicate wake must not start lease 2 during the default one-second backoff.
-      Date.now = () => startedAt + 999;
+      // Convex can advance transaction time even while the test clock is frozen.
+      const queued = await t.query(api.lib.status, { emailId });
+      const retryAt = queued?.nextAttemptAt;
+
+      if (typeof retryAt !== "number") throw new Error("Expected a scheduled retry.");
+      expect(retryAt).toBe(queued.updatedAt + 1_000);
+
+      Date.now = () => retryAt - 1;
       expect(await t.mutation(api.lib.markProcessing, { emailId })).toBeNull();
-      Date.now = () => startedAt + 1_000;
+      Date.now = () => retryAt;
 
       // Lease 2 reached resend and then the worker stopped.
       expect(await t.mutation(api.lib.markProcessing, { emailId })).toMatchObject({ processingLease: 2 });
@@ -741,7 +747,7 @@ describe("convex-email component", () => {
         adapter: "resend",
         attempt: 1,
       });
-      Date.now = () => startedAt + 1_000 + 10 * 60 * 1_000 + 1;
+      Date.now = () => retryAt + 10 * 60 * 1_000 + 1;
       await t.mutation(api.lib.processDueEmails, { limit: 25 });
 
       const status = await t.query(api.lib.status, { emailId });
