@@ -121,6 +121,7 @@ export function ses(
       const response = await fetcher(endpoint, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers,
         body,
       });

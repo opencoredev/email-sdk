@@ -5,6 +5,7 @@ import { base64Attachments, emailParts, sendAtUtcDateTime } from "./payloads.js"
 import type { EmailAddress, EmailAdapter, OneOrMany, EmailNativePassthrough } from "./types.js";
 import {
   SUPPORTED_MESSAGE_FIELDS,
+  allRecipients,
   assertSupportedMessageFields,
   headersToObject,
 } from "./utils.js";
@@ -55,7 +56,7 @@ export function mailchimp(
         },
       };
     },
-    parseResponse(body) {
+    parseResponse(body, message) {
       const results = Array.isArray(body) ? body : [];
       const first = results[0];
       const accepted: string[] = [];
@@ -77,14 +78,25 @@ export function mailchimp(
       }
 
       if (results.length && !accepted.length && rejected.length) {
-        throw new EmailAdapterError(`Mailchimp Transactional rejected every recipient (${[...reasons].join(", ")}).`, {
-          adapter: "mailchimp",
-          retryable: false,
-          delivery: "not_sent",
-          acceptedCount: 0,
-          rejectedCount: rejected.length,
-          cause: body,
-        });
+        const refused = new Set(rejected.map((email) => email.toLowerCase()));
+
+        // Fallback resends to every recipient, so one missing from the results may already have
+        // the message.
+        const refusedAll = allRecipients(message).every((address) =>
+          refused.has(emailParts(address).email.toLowerCase()),
+        );
+
+        throw new EmailAdapterError(
+          `Mailchimp Transactional rejected ${refusedAll ? "every recipient" : "some recipients and did not report the rest"} (${[...reasons].join(", ")}).`,
+          {
+            adapter: "mailchimp",
+            retryable: false,
+            delivery: refusedAll ? "not_sent" : "unknown",
+            acceptedCount: refusedAll ? 0 : undefined,
+            rejectedCount: refusedAll ? rejected.length : refused.size,
+            cause: body,
+          },
+        );
       }
 
       return {

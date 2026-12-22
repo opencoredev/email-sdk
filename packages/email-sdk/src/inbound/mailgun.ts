@@ -277,6 +277,7 @@ export async function fetchMailgunStoredEmail(
     headers: { Authorization: `Basic ${encodeBase64(utf8Bytes(`api:${options.apiKey}`))}`, Accept: "message/rfc2822" },
     fetch: options.fetch,
     signal: options.signal,
+    redirect: "manual",
   });
 
   // Mailgun documents a JSON object with `body-mime` for this Accept header; a raw RFC 2822

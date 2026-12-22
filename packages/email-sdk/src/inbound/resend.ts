@@ -153,7 +153,7 @@ function jsonObjects(value: JsonValue | undefined): JsonObject[] {
 export async function fetchResendInboundEmail(id: string, options: ResendInboundApiOptions): Promise<InboundEmail> {
   const baseUrl = options.baseUrl ?? "https://api.resend.com";
   const headers = { Authorization: `Bearer ${options.apiKey}`, Accept: "application/json" };
-  const init = { headers, fetch: options.fetch, signal: options.signal };
+  const init = { headers, fetch: options.fetch, signal: options.signal, redirect: "manual" as const };
   const encoded = encodeURIComponent(id);
   const email = await fetchJson(provider, `${baseUrl}/emails/receiving/${encoded}`, init);
   const list = await fetchJson(provider, `${baseUrl}/emails/receiving/${encoded}/attachments`, init);

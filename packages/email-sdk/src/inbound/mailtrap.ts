@@ -99,7 +99,7 @@ export async function fetchMailtrapInboundEmail(
   options: MailtrapInboundApiOptions,
 ): Promise<InboundEmail> {
   const baseUrl = options.baseUrl ?? "https://mailtrap.io";
-  const init = { headers: { "Api-Token": options.apiToken, Accept: "application/json" }, fetch: options.fetch, signal: options.signal };
+  const init = { headers: { "Api-Token": options.apiToken, Accept: "application/json" }, fetch: options.fetch, signal: options.signal, redirect: "manual" as const };
   const details = await fetchJson(provider, `${baseUrl}/api/inbound/inboxes/${encodeURIComponent(String(inboxId))}/messages/${encodeURIComponent(messageId)}`, init);
   const rawUrl = jsonText(details.raw_message_url);
 

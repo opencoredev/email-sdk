@@ -66,6 +66,7 @@ export function primitive(
       const response = await fetcher(`${baseUrl}/send-mail`, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers,
         body: JSON.stringify(await toPrimitivePayload(message)),
       });

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { cloudflare } from "./cloudflare.js";
 import { createEmailClient } from "./core.js";
 import { EmailAllRecipientsFailedError, EmailRouteError } from "./errors.js";
+import { mailchimp } from "./mailchimp.js";
 import { primitive } from "./primitive.js";
 import { resend } from "./resend.js";
 import { sendgrid } from "./sendgrid.js";
@@ -52,6 +53,35 @@ function clientFor(primary: EmailAdapter, retry?: { maxAttempts: number }) {
 
   return { client, backup };
 }
+
+describe("Mailchimp fallback after per-recipient rejections", () => {
+  const send = (rejected: readonly string[]) => {
+    const rows = rejected.map((email) => ({ email, status: "rejected", reject_reason: "hard-bounce" }));
+    const { client, backup } = clientFor(mailchimp({ apiKey: "key", fetch: jsonCapture(rows).fetch }));
+
+    const sending = client.send({ ...message, to: "Ada <ada@example.com>", cc: "cc@example.com", bcc: "bcc@example.com" });
+
+    return { sending, backup };
+  };
+
+  test("falls back when every recipient was rejected", async () => {
+    const { sending, backup } = send(["ADA@example.com", "cc@example.com", "bcc@example.com"]);
+
+    await expect(sending).resolves.toMatchObject({ adapter: "backup" });
+    expect(backup.raw.sent).toHaveLength(1);
+  });
+
+  test.each([
+    ["omits CC and BCC", ["ada@example.com"]],
+    ["repeats one recipient", ["ada@example.com", "ada@example.com", "ada@example.com"]],
+  ])("stops when the response %s, so nobody is emailed twice", async (_name, rejected) => {
+    const { sending, backup } = send(rejected);
+    const error = await rejectionOf(sending, EmailRouteError);
+
+    expect(error.failures[0]).toMatchObject({ adapter: "mailchimp", delivery: "unknown", rejectedCount: 1 });
+    expect(backup.raw.sent).toHaveLength(0);
+  });
+});
 
 describe("default fallback policy with real HTTP adapters", () => {
   for (const [name, create] of Object.entries(PRIMARIES)) {

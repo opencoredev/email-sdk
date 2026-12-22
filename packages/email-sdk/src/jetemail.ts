@@ -70,6 +70,7 @@ export function jetemail(
       const response = await fetcher(`${baseUrl}/email`, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers,
         body: JSON.stringify(await toJetemailPayload(message)),
       });

@@ -60,6 +60,7 @@ export function lettermint(
       const response = await fetcher(`${baseUrl}/send`, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers,
         body: JSON.stringify(await toLettermintPayload(safeMessage, options.route)),
       });

@@ -130,11 +130,7 @@ export function graph(options: GraphAdapterOptions): EmailAdapter<"graph", { bas
           status: response.status,
           retryable: isRetryableStatus(response.status),
           delivery:
-            response.status >= 200 && response.status < 300
-              ? "unknown"
-              : response.status < 500
-                ? "not_sent"
-                : "unknown",
+            response.status >= 400 && response.status < 500 ? "not_sent" : "unknown",
         });
       }
 
@@ -156,6 +152,7 @@ async function sendGraphMessage(
   return fetcher(`${baseUrl}/users/${encodeURIComponent(user)}/sendMail`, {
     method: "POST",
     signal,
+    redirect: "manual",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: payload,
   });
@@ -271,6 +268,7 @@ async function requestAccessToken(
   const request = fetcher(tokenUrl, {
     method: "POST",
     signal: controller.signal,
+    redirect: "manual",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
   }).then(async (response) => ({ response, body: await readErrorBody(response) }));

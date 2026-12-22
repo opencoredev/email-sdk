@@ -32,6 +32,7 @@ import { zeptomail } from "./zeptomail.js";
 import { context } from "../test-support/adapter-fixtures.js";
 import { rejectionOf } from "../test-support/assertions.js";
 import { stubFetch } from "../test-support/fetch.js";
+import { redirectingFetch } from "../test-support/redirect.js";
 
 type Delivery = EmailAdapterError["delivery"];
 
@@ -151,6 +152,45 @@ describe("HTTP adapter delivery classification", () => {
           status,
           delivery: adapterCase.overrides?.[status] ?? "unknown",
         });
+      }
+    });
+
+    test(`${name} does not follow a redirect with its credentials and message`, async () => {
+      for (const status of [302, 307]) {
+        const redirect = redirectingFetch(status);
+
+        try {
+          const sending = adapterCase.create(redirect.fetch).send(message, context);
+          const error = await rejectionOf(sending, EmailAdapterError);
+
+          expect(redirect.received).toEqual([]);
+          expect(error).toMatchObject({ status, delivery: "unknown", retryable: false });
+        } finally {
+          redirect.stop();
+        }
+      }
+    });
+  }
+
+  // Neither request carries the email, so a redirect there proves it was never sent.
+  const BEFORE_SEND = {
+    "Graph token request": (fetch) =>
+      graph({ tenantId: "tenant", clientId: "client", clientSecret: "secret", user: "ada@example.com", fetch }).send(message, context),
+    "Nightmail attachment upload": (fetch) =>
+      nightmail({ apiKey: "key", fetch }).send({ ...message, attachments: [{ filename: "a.txt", content: "a" }] }, context),
+  } satisfies Record<string, (fetch: typeof globalThis.fetch) => ReturnType<EmailAdapter["send"]>>;
+
+  for (const [name, send] of Object.entries(BEFORE_SEND)) {
+    test(`${name} is not redirected and reports not_sent`, async () => {
+      const redirect = redirectingFetch(307);
+
+      try {
+        const error = await rejectionOf(send(redirect.fetch), EmailAdapterError);
+
+        expect(redirect.received).toEqual([]);
+        expect(error).toMatchObject({ status: 307, delivery: "not_sent", retryable: false });
+      } finally {
+        redirect.stop();
       }
     });
   }

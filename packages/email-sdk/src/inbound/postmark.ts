@@ -126,6 +126,7 @@ export async function fetchPostmarkInboundEmail(
     headers: { Accept: "application/json", "X-Postmark-Server-Token": options.serverToken },
     fetch: options.fetch,
     signal: options.signal,
+    redirect: "manual",
   });
 
   return emailFromJson(data);

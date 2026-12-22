@@ -99,6 +99,7 @@ export function postmark(
       const response = await fetcher(`${baseUrl}${endpoint}`, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers: native?.headers
           ? withNativeRequestHeaders("postmark", headers, native.headers)
           : headers,

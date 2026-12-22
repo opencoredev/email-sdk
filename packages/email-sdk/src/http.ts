@@ -79,6 +79,10 @@ export function jsonProvider<
       const response = await fetcher(url, {
         method: "POST",
         signal: context.signal,
+        // A followed redirect can hand the credentials and message to another host, or turn the
+        // send into a GET whose 200 reads as success. Cloudflare Workers reject "error", so a
+        // redirect comes back as a 3xx response and fails below.
+        redirect: "manual",
         headers: native?.headers
           ? withNativeRequestHeaders(options.name, headers, native.headers)
           : headers,

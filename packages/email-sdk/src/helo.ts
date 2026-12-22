@@ -91,6 +91,7 @@ export function helo(options: HeloAdapterOptions): EmailAdapter<"helo", { baseUr
       const response = await fetcher(`${baseUrl}/send/transactional`, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers,
         body: JSON.stringify(await toHeloPayload(safeMessage)),
       });
@@ -204,7 +205,7 @@ async function heloIdempotencyKey(key: string) {
 // timeout leaves the outcome unknown, and a 409 can mean the idempotency key belongs to an
 // in-flight request whose outcome is unknown here.
 function heloDelivery(status: number): "not_sent" | "unknown" {
-  return status === 408 || status === 409 || status >= 500 ? "unknown" : "not_sent";
+  return status < 400 || status === 408 || status === 409 || status >= 500 ? "unknown" : "not_sent";
 }
 
 function heloErrorMessage(status: number, body: JsonValue | undefined) {
