@@ -12,6 +12,7 @@ import {
   isBinaryBuffer,
   isBlobLike,
   isDateLike,
+  isFunction,
   isJsonObject,
   isJsonString,
   isNonArrayObject,
@@ -560,6 +561,18 @@ export function hasRecipientVariables(message: EmailMessage): boolean {
   return Boolean(recipientVariables && Object.keys(recipientVariables).length > 0);
 }
 
+// Custom fetch implementations can return a Node Readable instead of a Web stream.
+// Keep cleanup off the delivery path, including synchronous throws and rejected promises.
+async function discardErrorBody(response: Response) {
+  const body = response.body;
+
+  if (!body) return;
+
+  if (isFunction(body.cancel)) return body.cancel();
+
+  if ("destroy" in body && isFunction(body.destroy)) return body.destroy();
+}
+
 /**
  * Error diagnostics use only JSON fields, including those in application/problem+json.
  * Mailgun and SES also use this reader for successful receipts and expose the raw text.
@@ -573,7 +586,7 @@ export async function readErrorBody(response: Response): Promise<JsonValue | und
 
   if (response.ok) return response.text().catch(() => undefined);
 
-  void response.body?.cancel().catch(() => {});
+  void discardErrorBody(response).catch(() => {});
 
   return undefined;
 }

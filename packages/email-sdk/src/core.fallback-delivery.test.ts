@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Readable } from "node:stream";
 import { cloudflare } from "./cloudflare.js";
 import { createEmailClient } from "./core.js";
 import { EmailAllRecipientsFailedError, EmailRouteError } from "./errors.js";
@@ -85,6 +86,35 @@ describe("Mailchimp fallback after per-recipient rejections", () => {
 
 describe("default fallback policy with real HTTP adapters", () => {
   for (const [name, create] of Object.entries(PRIMARIES)) {
+    test(`${name} discards a Node response stream and falls back on 401`, async () => {
+      const body = Readable.from(["declined"]);
+      const response = new Response(null, { status: 401 });
+
+      // Custom fetch implementations such as node-fetch 2 expose a Node Readable.
+      Object.defineProperty(response, "body", { value: body });
+      const { client, backup } = clientFor(create(stubFetch(async () => response)));
+
+      await expect(client.send(message)).resolves.toMatchObject({ adapter: "backup" });
+      expect(backup.raw.sent).toHaveLength(1);
+      expect(body.destroyed).toBe(true);
+    });
+
+    test(`${name} preserves a retryable 503 when cleanup throws synchronously`, async () => {
+      const response = new Response("unavailable", { status: 503 });
+
+      Object.defineProperty(response.body, "cancel", {
+        value() {
+          throw new Error("cleanup failed");
+        },
+      });
+
+      const { client, backup } = clientFor(create(stubFetch(async () => response)));
+      const error = await rejectionOf(client.send(message), EmailRouteError);
+
+      expect(error.failures[0]).toMatchObject({ status: 503, delivery: "unknown", retryable: true });
+      expect(backup.raw.sent).toHaveLength(0);
+    });
+
     for (const status of [401, 422]) {
       test(`${name} ${status} falls back to the next adapter`, async () => {
         const primary = scriptedFetch([{ status }]);
