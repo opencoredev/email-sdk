@@ -250,6 +250,18 @@ export function parseJson(text: string): JsonValue | undefined {
   }
 }
 
+// Custom fetch implementations can return a Node Readable instead of a Web stream.
+// Keep cleanup off the delivery path, including synchronous throws and rejected promises.
+export async function discardErrorBody(response: Response) {
+  const body = response.body;
+
+  if (!body) return;
+
+  if (isFunction(body.cancel)) return body.cancel();
+
+  if ("destroy" in body && isFunction(body.destroy)) return body.destroy();
+}
+
 /** Read a response body as JSON, returning `undefined` when it is empty or malformed. */
 export async function readJson(response: Response): Promise<JsonValue | undefined> {
   const text = await response.text().catch(() => "");

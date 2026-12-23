@@ -9,10 +9,10 @@ import { readAttachmentFile } from "./internal/attachment-file.js";
 import { base64ToBytes, bytesToBase64, utf8ToBytes } from "./internal/bytes.js";
 import {
   causeString,
+  discardErrorBody,
   isBinaryBuffer,
   isBlobLike,
   isDateLike,
-  isFunction,
   isJsonObject,
   isJsonString,
   isNonArrayObject,
@@ -559,18 +559,6 @@ export function hasRecipientVariables(message: EmailMessage): boolean {
   const recipientVariables = recipientVariablesOf(message);
 
   return Boolean(recipientVariables && Object.keys(recipientVariables).length > 0);
-}
-
-// Custom fetch implementations can return a Node Readable instead of a Web stream.
-// Keep cleanup off the delivery path, including synchronous throws and rejected promises.
-async function discardErrorBody(response: Response) {
-  const body = response.body;
-
-  if (!body) return;
-
-  if (isFunction(body.cancel)) return body.cancel();
-
-  if ("destroy" in body && isFunction(body.destroy)) return body.destroy();
 }
 
 /**

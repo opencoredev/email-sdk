@@ -1,6 +1,7 @@
 import {
   type JsonObject,
   type JsonValue,
+  discardErrorBody,
   isJsonNumber,
   isJsonObject,
   isJsonString,
@@ -513,7 +514,18 @@ export async function providerFetch(
   }
 
   if (!response.ok) {
-    const detail = (await response.text().catch(() => "")).slice(0, 300);
+    let detail = "";
+
+    if (
+      provider === "mailtrap" &&
+      request.redirect === "manual" &&
+      response.status >= 300 &&
+      response.status < 400
+    ) {
+      void discardErrorBody(response).catch(() => {});
+    } else {
+      detail = (await response.text().catch(() => "")).slice(0, 300);
+    }
 
     throw new InboundError(`${provider} inbound fetch failed with HTTP ${response.status}${detail ? `: ${detail}` : "."}`, {
       reason: "fetch_failed",
