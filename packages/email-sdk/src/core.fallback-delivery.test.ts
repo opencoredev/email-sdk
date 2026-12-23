@@ -84,6 +84,59 @@ describe("Mailchimp fallback after per-recipient rejections", () => {
   });
 });
 
+describe("Mailchimp native message recipients", () => {
+  const original = { email: "user@example.com" };
+  const replacement = { email: "other@example.com" };
+  const rejected = { ...original, status: "rejected" };
+
+  function send(to: readonly { email?: string }[], rows: readonly { email: string; status: string }[]) {
+    const capture = jsonCapture(rows);
+    const backup = memoryAdapter("backup");
+
+    const client = createEmailClient({
+      adapters: [mailchimp({ apiKey: "key", fetch: capture.fetch }), backup],
+      fallback: { adapters: ["backup"] },
+    });
+
+    const sending = client.send(message, {
+      native: { mailchimp: { body: { message: { from_email: message.from, text: "Hello", to } } } },
+    });
+
+    return { sending, backup, calls: capture.calls };
+  }
+
+  test("a complete refusal of replacement recipients falls back to the original address", async () => {
+    const { sending, backup, calls } = send([replacement], [{ ...replacement, status: "invalid" }]);
+
+    await expect(sending).resolves.toMatchObject({ adapter: "backup" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.json.message.to).toEqual([replacement]);
+    expect(backup.raw.sent).toHaveLength(1);
+    expect(backup.raw.sent[0]?.message.to).toBe(original.email);
+  });
+
+  test.each([
+    ["an omitted recipient", [original, replacement]],
+    ["an unrecognized recipient", [original, {}]],
+    ["an empty recipient list", []],
+  ] as const)("keeps delivery unknown for %s", async (_label, to) => {
+    const { sending, backup, calls } = send(to, [rejected]);
+    const error = await rejectionOf(sending, EmailRouteError);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.json.message.to).toEqual(to);
+    expect(error.failures[0]).toMatchObject({ adapter: "mailchimp", delivery: "unknown" });
+    expect(backup.raw.sent).toHaveLength(0);
+  });
+
+  test("an accepted recipient prevents fallback after a mixed response", async () => {
+    const { sending, backup } = send([original, replacement], [rejected, { ...replacement, status: "sent" }]);
+
+    await expect(sending).resolves.toMatchObject({ adapter: "mailchimp", accepted: [replacement.email] });
+    expect(backup.raw.sent).toHaveLength(0);
+  });
+});
+
 describe("default fallback policy with real HTTP adapters", () => {
   for (const [name, create] of Object.entries(PRIMARIES)) {
     test(`${name} discards a Node response stream and falls back on 401`, async () => {

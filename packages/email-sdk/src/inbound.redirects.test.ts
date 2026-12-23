@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Readable } from "node:stream";
 import { rejectionOf } from "../test-support/assertions.js";
 import { stubFetch } from "../test-support/fetch.js";
 import { redirectingFetch } from "../test-support/redirect.js";
@@ -61,5 +62,70 @@ describe("inbound redirects", () => {
     } finally {
       redirect.stop();
     }
+  });
+});
+
+describe("Mailtrap authenticated details", () => {
+  const read = (response: Response) =>
+    fetchMailtrapInboundEmail(1, "m1", { apiToken: "fixture", fetch: stubFetch(async () => response) });
+
+  test("rejects a redirect without reading the body or waiting for cancellation", async () => {
+    let pulls = 0;
+    let cancels = 0;
+
+    const body = new ReadableStream({
+      pull() {
+        pulls += 1;
+      },
+      cancel() {
+        cancels += 1;
+
+        return new Promise<void>(() => {});
+      },
+    }, { highWaterMark: 0 });
+
+    const error = await rejectionOf(read(new Response(body, {
+      status: 307,
+      headers: { Location: "https://mailbox.example.test/moved" },
+    })), InboundError);
+
+    expect(error).toMatchObject({ provider: "mailtrap", reason: "fetch_failed", status: 307 });
+    expect(pulls).toBe(0);
+    expect(cancels).toBe(1);
+  }, 1000);
+
+  test("discards a Node stream on redirect", async () => {
+    const body = Readable.from(["redirect"]);
+    const response = new Response(null, { status: 302 });
+    Object.defineProperty(response, "body", { value: body });
+
+    const error = await rejectionOf(read(response), InboundError);
+
+    expect(error).toMatchObject({ provider: "mailtrap", reason: "fetch_failed", status: 302 });
+    expect(body.destroyed).toBe(true);
+  });
+
+  test("keeps the redirect status if cleanup fails", async () => {
+    const response = new Response("redirect", { status: 301 });
+
+    Object.defineProperty(response.body, "cancel", {
+      value() {
+        throw new Error("cleanup failed");
+      },
+    });
+
+    const error = await rejectionOf(read(response), InboundError);
+
+    expect(error.message).toBe("mailtrap inbound fetch failed with HTTP 301.");
+  });
+
+  test("still parses successful details and reports ordinary error details", async () => {
+    await expect(read(Response.json({ id: "m1", subject: "Hello" }))).resolves.toMatchObject({
+      id: "m1", subject: "Hello",
+    });
+
+    const error = await rejectionOf(read(new Response("Inbox unavailable", { status: 403 })), InboundError);
+
+    expect(error.message).toBe("mailtrap inbound fetch failed with HTTP 403: Inbox unavailable");
   });
 });
