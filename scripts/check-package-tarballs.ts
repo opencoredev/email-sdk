@@ -221,6 +221,23 @@ if (
   throw new Error("Installed Email SDK exports are incomplete.");
 }
 
+// Exercise the emitted modules too. Source-only bundling misses broken
+// re-exports at the boundary between the ESM and CommonJS builds.
+if (globalThis.Bun) {
+  const bundle = await Bun.build({
+    entrypoints: [join(coreDir, "dist/cloudflare.js")],
+    target: "browser",
+  });
+  await Bun.write(join(root, "cloudflare.mjs"), bundle.outputs[0]);
+  const { cloudflare } = await import("./cloudflare.mjs");
+  const adapter = cloudflare({ binding: { send: async () => ({ messageId: "test" }) } });
+  const result = await adapter.send(
+    { from: "a@example.com", to: "b@example.com", subject: "s", text: "t" },
+    { adapter: "cloudflare", operation: "send", attempt: 1 },
+  );
+  if (result.id !== "test") throw new Error("Bundled Cloudflare adapter failed.");
+}
+
 await verifyDeclarationMaps(coreDir);
 
 const coreCli = join(coreDir, "dist/cli.js");
