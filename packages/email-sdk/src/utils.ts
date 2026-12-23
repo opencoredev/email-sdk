@@ -22,6 +22,7 @@ import {
 } from "./internal/decode.js";
 import type { JsonValue } from "./internal/decode.js";
 import { copyBoundedArray, snapshotMessageForSend } from "./internal/snapshot.js";
+import { snapshotValidators } from "./internal/validators.js";
 import type {
   EmailAddress,
   EmailAdapter,
@@ -1033,10 +1034,17 @@ export function builtInAdapterDefinition<Name extends BuiltInAdapterName>(
 
   return {
     capabilities: BUILT_IN_ADAPTER_CAPABILITIES[name],
-    validate(message) {
-      validateBuiltInMessage(name, message, checks[0]);
-    },
+    validate: builtInValidator(name, checks[0]),
   };
+}
+
+export function builtInValidator(name: BuiltInAdapterName, rules: MessageRules | undefined) {
+  const check = (message: EmailMessage) => validateBuiltInSnapshot(name, message, rules);
+  const validate = (message: EmailMessage) => check(snapshotMessageForSend(message));
+
+  snapshotValidators.set(validate, check);
+
+  return validate;
 }
 
 // An app can load a client from the ESM build of "@opencoredev/email-sdk" and an
@@ -1067,16 +1075,15 @@ export function validateBuiltInAdapter<Name extends BuiltInAdapterName>(
   ...rules: AdapterRules<Name>
 ) {
   const checks: readonly MessageRules[] = rules;
-  validateBuiltInMessage(adapter, message, checks[0]);
+  validateBuiltInSnapshot(adapter, snapshotMessageForSend(message), checks[0]);
 }
 
 /** Shared built-in checks, then the adapter's own rules. Prefer the typed entry points. */
-export function validateBuiltInMessage(
+export function validateBuiltInSnapshot(
   adapter: BuiltInAdapterName,
-  message: EmailMessage,
+  safeMessage: EmailMessage,
   rules: MessageRules | undefined,
 ) {
-  const safeMessage = snapshotMessageForSend(message);
   assertMessage(safeMessage);
   assertSupportedMessageFields(adapter, safeMessage, SUPPORTED_MESSAGE_FIELDS[adapter]);
 

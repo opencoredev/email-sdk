@@ -52,9 +52,11 @@ while (pending.length > 0) {
   await buildModule(source);
 }
 
-// Both loaders must see the same constructors for instanceof checks. Node 20
-// can import CommonJS from ESM even on versions that cannot require ESM.
+// Both loaders must see the same error constructors and validator identities.
+// Node 20 can import CommonJS from ESM even on versions that cannot require ESM.
 await writeFile(resolve(distDir, "errors.js"), 'export * from "./errors.cjs";\n');
+
+await writeFile(resolve(distDir, "internal/validators.js"), 'export * from "./validators.cjs";\n');
 
 async function buildModule(source) {
   const { outputText } = ts.transpileModule(await readFile(source, "utf8"), {

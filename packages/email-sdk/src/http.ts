@@ -10,12 +10,13 @@ import type {
 } from "./types.js";
 import {
   BUILT_IN_ADAPTER_CAPABILITIES,
+  builtInValidator,
   httpErrorDelivery,
   httpErrorMessage,
   isRetryableStatus,
   normalizeAdapterResult,
   readErrorBody,
-  validateBuiltInMessage,
+  validateBuiltInSnapshot,
   withNativeRequestHeaders,
   type AdapterRulesOption,
   type BuiltInAdapterName,
@@ -63,14 +64,12 @@ export function jsonProvider<
   return {
     name: options.name,
     capabilities: BUILT_IN_ADAPTER_CAPABILITIES[options.name],
-    validate(message) {
-      validateBuiltInMessage(options.name, message, rules);
-    },
+    validate: builtInValidator(options.name, rules),
     raw: { baseUrl: options.baseUrl },
     async send(message, context) {
       const safeMessage = snapshotMessageForSend(message);
 
-      validateBuiltInMessage(options.name, safeMessage, rules);
+      validateBuiltInSnapshot(options.name, safeMessage, rules);
       const fetcher = options.fetch ?? fetch;
       const native = context.native;
       const payload = await options.buildPayload(safeMessage, native);
