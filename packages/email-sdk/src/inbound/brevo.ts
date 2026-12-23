@@ -94,6 +94,7 @@ function emailFromItem(item: JsonObject, options: BrevoInboundOptions): InboundE
           headers: { "api-key": options.apiKey, Accept: "application/octet-stream" },
           fetch: options.fetch,
           signal: options.signal,
+          redirect: "manual",
         });
       })];
     }),

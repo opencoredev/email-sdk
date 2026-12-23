@@ -127,10 +127,12 @@ describe("provider payloads", () => {
 
     const allRejected = mailchimp({
       apiKey: "key",
-      fetch: jsonCapture([{ email: "ada@example.com", status: "rejected", reject_reason: "hard-bounce", _id: "mc_3" }]).fetch,
+      fetch: jsonCapture(
+        ["ada@example.com", "cc@example.com", "bcc@example.com"].map((email) => ({ email, status: "rejected", reject_reason: "hard-bounce" })),
+      ).fetch,
     }).send(messageWithoutReplyTo, context);
 
-    await expect(allRejected).rejects.toMatchObject({ adapter: "mailchimp", delivery: "not_sent", retryable: false, rejectedCount: 1 });
+    await expect(allRejected).rejects.toMatchObject({ adapter: "mailchimp", delivery: "not_sent", retryable: false, rejectedCount: 3 });
     await expect(allRejected).rejects.toThrow("hard-bounce");
   });
 

@@ -10,12 +10,13 @@ import type {
 } from "./types.js";
 import {
   BUILT_IN_ADAPTER_CAPABILITIES,
+  builtInValidator,
   httpErrorDelivery,
   httpErrorMessage,
   isRetryableStatus,
   normalizeAdapterResult,
   readErrorBody,
-  validateBuiltInMessage,
+  validateBuiltInSnapshot,
   withNativeRequestHeaders,
   type AdapterRulesOption,
   type BuiltInAdapterName,
@@ -47,6 +48,7 @@ export type JsonProviderOptions<
     body: JsonValue,
     message: EmailMessage,
     response: Response,
+    requestBody: string,
   ) => LegacyEmailSendResult;
 };
 
@@ -63,26 +65,32 @@ export function jsonProvider<
   return {
     name: options.name,
     capabilities: BUILT_IN_ADAPTER_CAPABILITIES[options.name],
-    validate(message) {
-      validateBuiltInMessage(options.name, message, rules);
-    },
+    validate: builtInValidator(options.name, rules),
     raw: { baseUrl: options.baseUrl },
     async send(message, context) {
       const safeMessage = snapshotMessageForSend(message);
 
-      validateBuiltInMessage(options.name, safeMessage, rules);
+      validateBuiltInSnapshot(options.name, safeMessage, rules);
       const fetcher = options.fetch ?? fetch;
       const native = context.native;
       const payload = await options.buildPayload(safeMessage, native);
       const headers = { "Content-Type": "application/json", ...options.headers() };
 
+      const requestHeaders = native?.headers
+        ? withNativeRequestHeaders(options.name, headers, native.headers)
+        : headers;
+
+      const requestBody = JSON.stringify(native?.body ? { ...payload, ...native.body } : payload);
+
       const response = await fetcher(url, {
         method: "POST",
         signal: context.signal,
-        headers: native?.headers
-          ? withNativeRequestHeaders(options.name, headers, native.headers)
-          : headers,
-        body: JSON.stringify(native?.body ? { ...payload, ...native.body } : payload),
+        // A followed redirect can hand the credentials and message to another host, or turn the
+        // send into a GET whose 200 reads as success. Cloudflare Workers reject "error", so a
+        // redirect comes back as a 3xx response and fails below.
+        redirect: "manual",
+        headers: requestHeaders,
+        body: requestBody,
       });
 
       if (!response.ok) {
@@ -97,7 +105,7 @@ export function jsonProvider<
 
       const body = await readJsonBody(response);
 
-      const result = options.parseResponse?.(body, safeMessage, response) ?? {
+      const result = options.parseResponse?.(body, safeMessage, response, requestBody) ?? {
         adapter: options.name,
         raw: body,
       };

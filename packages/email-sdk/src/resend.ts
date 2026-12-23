@@ -84,6 +84,7 @@ export function resend(
       const response = await fetcher(`${baseUrl}/emails`, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers: native?.headers
           ? withNativeRequestHeaders("resend", headers, native.headers, IDEMPOTENCY_HEADERS)
           : headers,

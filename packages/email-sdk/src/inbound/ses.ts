@@ -447,7 +447,7 @@ export async function fetchSesInboundFromS3(location: SesS3Location, options: Se
     headers: {},
   });
 
-  const response = await providerFetch(provider, url, { headers, fetch: options.fetch, signal: options.signal });
+  const response = await providerFetch(provider, url, { headers, fetch: options.fetch, signal: options.signal, redirect: "manual" });
 
   // SES "Message encryption" stores mail through the S3 encryption client, which keeps the
   // wrapped data key in object metadata. The body is ciphertext only that client can decrypt.

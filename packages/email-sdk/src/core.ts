@@ -103,6 +103,7 @@ import {
   snapshotMessage,
   snapshotPersonalizedInputForSend,
 } from "./internal/snapshot.js";
+import { snapshotValidators } from "./internal/validators.js";
 import { assertMessage, isBuiltInAdapter } from "./utils.js";
 
 function snapshotHooks(raw: EmailHooks, label: string): EmailHooks {
@@ -635,7 +636,15 @@ export function createEmailClient<
       let pending: MaybePromise<void>;
 
       try {
-        pending = adapter.validate?.(snapshotMessage(message), { adapter: name, operation });
+        const validate = adapter.validate;
+        const check = validate && snapshotValidators.get(validate);
+
+        if (check) {
+          check(message);
+          continue;
+        }
+
+        pending = validate?.call(adapter, snapshotMessage(message), { adapter: name, operation });
       } catch (error) {
         return markValidatorError(adapter, error);
       }

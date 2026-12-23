@@ -95,6 +95,7 @@ export function lettr(options: LettrAdapterOptions): EmailAdapter<"lettr", { bas
         {
           method: "POST",
           signal: context.signal,
+          redirect: "manual",
           headers: {
             Accept: "application/json",
             "Content-Type": "application/json",
@@ -111,7 +112,7 @@ export function lettr(options: LettrAdapterOptions): EmailAdapter<"lettr", { bas
           adapter: "lettr",
           status: response.status,
           retryable: isRetryableStatus(response.status),
-          delivery: response.status < 500 ? "not_sent" : "unknown",
+          delivery: response.status >= 400 && response.status < 500 ? "not_sent" : "unknown",
         });
       }
 

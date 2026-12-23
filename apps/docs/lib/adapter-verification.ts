@@ -81,6 +81,7 @@ export const CONTRACT_TEST_FILES = {
     "adapters.http-delivery.test.ts",
     "adapters.json-providers.test.ts",
     "adapters.scheduling.test.ts",
+    "core.fallback-delivery.test.ts",
     "core.telemetry-volume.test.ts",
   ],
   mailersend: [

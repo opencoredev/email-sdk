@@ -154,6 +154,7 @@ export function mailgun(
     const response = await fetcher(`${baseUrl}/v3/${options.domain}/messages`, {
       method: "POST",
       signal: context.signal,
+      redirect: "manual",
       headers: native?.headers
         ? withNativeRequestHeaders("mailgun", headers, native.headers, MULTIPART_HEADERS)
         : headers,

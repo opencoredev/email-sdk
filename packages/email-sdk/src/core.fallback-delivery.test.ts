@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { Readable } from "node:stream";
 import { cloudflare } from "./cloudflare.js";
 import { createEmailClient } from "./core.js";
 import { EmailAllRecipientsFailedError, EmailRouteError } from "./errors.js";
+import { mailchimp } from "./mailchimp.js";
 import { primitive } from "./primitive.js";
 import { resend } from "./resend.js";
 import { sendgrid } from "./sendgrid.js";
@@ -53,8 +55,119 @@ function clientFor(primary: EmailAdapter, retry?: { maxAttempts: number }) {
   return { client, backup };
 }
 
+describe("Mailchimp fallback after per-recipient rejections", () => {
+  const send = (rejected: readonly string[]) => {
+    const rows = rejected.map((email) => ({ email, status: "rejected", reject_reason: "hard-bounce" }));
+    const { client, backup } = clientFor(mailchimp({ apiKey: "key", fetch: jsonCapture(rows).fetch }));
+
+    const sending = client.send({ ...message, to: "Ada <ada@example.com>", cc: "cc@example.com", bcc: "bcc@example.com" });
+
+    return { sending, backup };
+  };
+
+  test("falls back when every recipient was rejected", async () => {
+    const { sending, backup } = send(["ADA@example.com", "cc@example.com", "bcc@example.com"]);
+
+    await expect(sending).resolves.toMatchObject({ adapter: "backup" });
+    expect(backup.raw.sent).toHaveLength(1);
+  });
+
+  test.each([
+    ["omits CC and BCC", ["ada@example.com"]],
+    ["repeats one recipient", ["ada@example.com", "ada@example.com", "ada@example.com"]],
+  ])("stops when the response %s, so nobody is emailed twice", async (_name, rejected) => {
+    const { sending, backup } = send(rejected);
+    const error = await rejectionOf(sending, EmailRouteError);
+
+    expect(error.failures[0]).toMatchObject({ adapter: "mailchimp", delivery: "unknown", rejectedCount: 1 });
+    expect(backup.raw.sent).toHaveLength(0);
+  });
+});
+
+describe("Mailchimp native message recipients", () => {
+  const original = { email: "user@example.com" };
+  const replacement = { email: "other@example.com" };
+  const rejected = { ...original, status: "rejected" };
+
+  function send(to: readonly { email?: string }[], rows: readonly { email: string; status: string }[]) {
+    const capture = jsonCapture(rows);
+    const backup = memoryAdapter("backup");
+
+    const client = createEmailClient({
+      adapters: [mailchimp({ apiKey: "key", fetch: capture.fetch }), backup],
+      fallback: { adapters: ["backup"] },
+    });
+
+    const sending = client.send(message, {
+      native: { mailchimp: { body: { message: { from_email: message.from, text: "Hello", to } } } },
+    });
+
+    return { sending, backup, calls: capture.calls };
+  }
+
+  test("a complete refusal of replacement recipients falls back to the original address", async () => {
+    const { sending, backup, calls } = send([replacement], [{ ...replacement, status: "invalid" }]);
+
+    await expect(sending).resolves.toMatchObject({ adapter: "backup" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.json.message.to).toEqual([replacement]);
+    expect(backup.raw.sent).toHaveLength(1);
+    expect(backup.raw.sent[0]?.message.to).toBe(original.email);
+  });
+
+  test.each([
+    ["an omitted recipient", [original, replacement]],
+    ["an unrecognized recipient", [original, {}]],
+    ["an empty recipient list", []],
+  ] as const)("keeps delivery unknown for %s", async (_label, to) => {
+    const { sending, backup, calls } = send(to, [rejected]);
+    const error = await rejectionOf(sending, EmailRouteError);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.json.message.to).toEqual(to);
+    expect(error.failures[0]).toMatchObject({ adapter: "mailchimp", delivery: "unknown" });
+    expect(backup.raw.sent).toHaveLength(0);
+  });
+
+  test("an accepted recipient prevents fallback after a mixed response", async () => {
+    const { sending, backup } = send([original, replacement], [rejected, { ...replacement, status: "sent" }]);
+
+    await expect(sending).resolves.toMatchObject({ adapter: "mailchimp", accepted: [replacement.email] });
+    expect(backup.raw.sent).toHaveLength(0);
+  });
+});
+
 describe("default fallback policy with real HTTP adapters", () => {
   for (const [name, create] of Object.entries(PRIMARIES)) {
+    test(`${name} discards a Node response stream and falls back on 401`, async () => {
+      const body = Readable.from(["declined"]);
+      const response = new Response(null, { status: 401 });
+
+      // Custom fetch implementations such as node-fetch 2 expose a Node Readable.
+      Object.defineProperty(response, "body", { value: body });
+      const { client, backup } = clientFor(create(stubFetch(async () => response)));
+
+      await expect(client.send(message)).resolves.toMatchObject({ adapter: "backup" });
+      expect(backup.raw.sent).toHaveLength(1);
+      expect(body.destroyed).toBe(true);
+    });
+
+    test(`${name} preserves a retryable 503 when cleanup throws synchronously`, async () => {
+      const response = new Response("unavailable", { status: 503 });
+
+      Object.defineProperty(response.body, "cancel", {
+        value() {
+          throw new Error("cleanup failed");
+        },
+      });
+
+      const { client, backup } = clientFor(create(stubFetch(async () => response)));
+      const error = await rejectionOf(client.send(message), EmailRouteError);
+
+      expect(error.failures[0]).toMatchObject({ status: 503, delivery: "unknown", retryable: true });
+      expect(backup.raw.sent).toHaveLength(0);
+    });
+
     for (const status of [401, 422]) {
       test(`${name} ${status} falls back to the next adapter`, async () => {
         const primary = scriptedFetch([{ status }]);

@@ -491,3 +491,59 @@ describe("legacy header objects", () => {
     ).rejects.toThrow(EmailValidationError);
   });
 });
+
+describe("SendGrid personalized validation", () => {
+  async function send(count: number, custom = false) {
+    let copies = 0;
+
+    class Attachment extends Uint8Array {
+      constructor(length: number) {
+        super(length);
+        copies += 1;
+      }
+    }
+
+    const capture = jsonCapture({ id: "receipt" });
+    const adapter = sendgrid({ apiKey: "key", fetch: capture.fetch });
+    const seen: number[] = [];
+
+    if (custom) {
+      adapter.validate = async (value) => {
+        const content = value.attachments?.[0]?.content;
+
+        if (!(content instanceof Uint8Array)) throw new Error("Missing attachment");
+        seen.push(...content);
+        content[0] = 0;
+      };
+    }
+
+    const client = createEmailClient({ adapters: [adapter], telemetry: false });
+
+    const result = await client.sendPersonalized({
+      message: {
+        from: message.from,
+        subject: "Hello %recipient.first%",
+        text: "Hello",
+        attachments: [{ filename: "shared.txt", content: new Attachment(1).fill(65) }],
+      },
+      recipients: Array.from({ length: count }, (_, i) => ({
+        to: `person${i}@example.com`,
+        variables: { first: "Sam" },
+      })),
+    });
+
+    expect(result.accepted).toHaveLength(count);
+    expect(capture.calls).toHaveLength(1);
+    expect(capture.calls[0]?.json.attachments[0].content).toBe("QQ==");
+
+    return { copies, seen };
+  }
+
+  test("attachment copies stay constant as recipients increase", async () => {
+    expect((await send(10)).copies).toBe((await send(1)).copies);
+  });
+
+  test("an overridden validator still receives isolated bytes per recipient", async () => {
+    expect((await send(2, true)).seen).toEqual([65, 65]);
+  });
+});

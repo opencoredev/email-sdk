@@ -96,6 +96,7 @@ export function nightmail(
         return fetcher(`${baseUrl}${path}`, {
           method: "POST",
           signal: context.signal,
+          redirect: "manual",
           headers,
           body: JSON.stringify(body),
         });

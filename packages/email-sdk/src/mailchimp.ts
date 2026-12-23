@@ -1,6 +1,6 @@
 import { EmailAdapterError } from "./errors.js";
 import { firstString, jsonProvider } from "./http.js";
-import { jsonString } from "./internal/decode.js";
+import { jsonArray, jsonField, jsonString, parseJson } from "./internal/decode.js";
 import { base64Attachments, emailParts, sendAtUtcDateTime } from "./payloads.js";
 import type { EmailAddress, EmailAdapter, OneOrMany, EmailNativePassthrough } from "./types.js";
 import {
@@ -55,7 +55,7 @@ export function mailchimp(
         },
       };
     },
-    parseResponse(body) {
+    parseResponse(body, _message, _response, requestBody) {
       const results = Array.isArray(body) ? body : [];
       const first = results[0];
       const accepted: string[] = [];
@@ -77,14 +77,29 @@ export function mailchimp(
       }
 
       if (results.length && !accepted.length && rejected.length) {
-        throw new EmailAdapterError(`Mailchimp Transactional rejected every recipient (${[...reasons].join(", ")}).`, {
-          adapter: "mailchimp",
-          retryable: false,
-          delivery: "not_sent",
-          acceptedCount: 0,
-          rejectedCount: rejected.length,
-          cause: body,
+        const refused = new Set(rejected.map((email) => email.toLowerCase()));
+
+        // A native body can replace the entire message. Only a rejection needs
+        // to check the recipients in the exact request sent to Mailchimp.
+        const submitted = jsonArray(jsonField(parseJson(requestBody), "message"), "to");
+
+        const refusedAll = submitted.length > 0 && submitted.every((recipient) => {
+          const email = jsonString(recipient, "email");
+
+          return !!email?.trim() && refused.has(email.toLowerCase());
         });
+
+        throw new EmailAdapterError(
+          `Mailchimp Transactional rejected ${refusedAll ? "every recipient" : "some recipients and did not report the rest"} (${[...reasons].join(", ")}).`,
+          {
+            adapter: "mailchimp",
+            retryable: false,
+            delivery: refusedAll ? "not_sent" : "unknown",
+            acceptedCount: refusedAll ? 0 : undefined,
+            rejectedCount: refusedAll ? rejected.length : refused.size,
+            cause: body,
+          },
+        );
       }
 
       return {

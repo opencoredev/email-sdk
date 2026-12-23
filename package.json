@@ -10,6 +10,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "check-types": "turbo check-types",
+    "typecheck": "bun run check-types",
     "test": "turbo test",
     "lint": "oxlint --disable-nested-config --deny-warnings --report-unused-disable-directives && bun scripts/check-lint-policy.ts",
     "check": "bun run lint && oxfmt --write",

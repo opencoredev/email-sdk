@@ -106,6 +106,7 @@ export function sendheron(
       const response = await fetcher(`${baseUrl}/emails/send`, {
         method: "POST",
         signal: context.signal,
+        redirect: "manual",
         headers,
         body: JSON.stringify(await toSendheronPayload(message)),
       });
@@ -199,8 +200,9 @@ function textToHtml(text: string) {
 
 // SendHeron records a 503 as a provider refusal and rejects other 4xx before sending. A 409
 // means the idempotency key already belongs to another request, whose outcome is unknown here.
+// A redirect says nothing about the outcome either.
 function sendheronDelivery(status: number): "not_sent" | "unknown" {
-  if (status === 409) return "unknown";
+  if (status < 400 || status === 409) return "unknown";
 
   return status < 500 || status === 503 ? "not_sent" : "unknown";
 }

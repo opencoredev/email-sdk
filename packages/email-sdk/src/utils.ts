@@ -9,6 +9,7 @@ import { readAttachmentFile } from "./internal/attachment-file.js";
 import { base64ToBytes, bytesToBase64, utf8ToBytes } from "./internal/bytes.js";
 import {
   causeString,
+  discardErrorBody,
   isBinaryBuffer,
   isBlobLike,
   isDateLike,
@@ -22,6 +23,7 @@ import {
 } from "./internal/decode.js";
 import type { JsonValue } from "./internal/decode.js";
 import { copyBoundedArray, snapshotMessageForSend } from "./internal/snapshot.js";
+import { snapshotValidators } from "./internal/validators.js";
 import type {
   EmailAddress,
   EmailAdapter,
@@ -560,8 +562,8 @@ export function hasRecipientVariables(message: EmailMessage): boolean {
 }
 
 /**
- * Read an error response body: parsed JSON for JSON responses (including `+json` types such as
- * RFC 9457 `application/problem+json`), otherwise the raw text.
+ * Error diagnostics use only JSON fields, including those in application/problem+json.
+ * Mailgun and SES also use this reader for successful receipts and expose the raw text.
  */
 export async function readErrorBody(response: Response): Promise<JsonValue | undefined> {
   const contentType = response.headers.get("content-type") ?? "";
@@ -570,7 +572,11 @@ export async function readErrorBody(response: Response): Promise<JsonValue | und
     return readJson(response).catch(() => undefined);
   }
 
-  return response.text().catch(() => undefined);
+  if (response.ok) return response.text().catch(() => undefined);
+
+  void discardErrorBody(response).catch(() => {});
+
+  return undefined;
 }
 
 export function httpErrorMessage(provider: string, status: number, body: JsonValue | undefined) {
@@ -1029,10 +1035,17 @@ export function builtInAdapterDefinition<Name extends BuiltInAdapterName>(
 
   return {
     capabilities: BUILT_IN_ADAPTER_CAPABILITIES[name],
-    validate(message) {
-      validateBuiltInMessage(name, message, checks[0]);
-    },
+    validate: builtInValidator(name, checks[0]),
   };
+}
+
+export function builtInValidator(name: BuiltInAdapterName, rules: MessageRules | undefined) {
+  const check = (message: EmailMessage) => validateBuiltInSnapshot(name, message, rules);
+  const validate = (message: EmailMessage) => check(snapshotMessageForSend(message));
+
+  snapshotValidators.set(validate, check);
+
+  return validate;
 }
 
 // An app can load a client from the ESM build of "@opencoredev/email-sdk" and an
@@ -1063,16 +1076,15 @@ export function validateBuiltInAdapter<Name extends BuiltInAdapterName>(
   ...rules: AdapterRules<Name>
 ) {
   const checks: readonly MessageRules[] = rules;
-  validateBuiltInMessage(adapter, message, checks[0]);
+  validateBuiltInSnapshot(adapter, snapshotMessageForSend(message), checks[0]);
 }
 
 /** Shared built-in checks, then the adapter's own rules. Prefer the typed entry points. */
-export function validateBuiltInMessage(
+export function validateBuiltInSnapshot(
   adapter: BuiltInAdapterName,
-  message: EmailMessage,
+  safeMessage: EmailMessage,
   rules: MessageRules | undefined,
 ) {
-  const safeMessage = snapshotMessageForSend(message);
   assertMessage(safeMessage);
   assertSupportedMessageFields(adapter, safeMessage, SUPPORTED_MESSAGE_FIELDS[adapter]);
 

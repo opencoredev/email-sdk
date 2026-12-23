@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -50,6 +51,20 @@ while (pending.length > 0) {
 
   built.add(source);
   await buildModule(source);
+}
+
+// Both loaders must see the same error constructors and validator identities.
+// Node 20 can import CommonJS from ESM even on versions that cannot require ESM.
+// Name the exports explicitly so browser bundlers can resolve them statically.
+const load = createRequire(import.meta.url);
+
+for (const entry of ["errors", "internal/validators"]) {
+  const names = Object.keys(load(resolve(distDir, `${entry}.cjs`)));
+
+  await writeFile(
+    resolve(distDir, `${entry}.js`),
+    `export { ${names.join(", ")} } from "./${basename(entry)}.cjs";\n`,
+  );
 }
 
 async function buildModule(source) {

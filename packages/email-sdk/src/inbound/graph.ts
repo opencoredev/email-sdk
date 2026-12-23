@@ -113,6 +113,7 @@ export async function fetchGraphInboundEmail(resource: string, options: GraphInb
     headers: { Authorization: `Bearer ${token}` },
     fetch: options.fetch,
     signal: options.signal,
+    redirect: "manual",
   });
 
   return emailFromMime({ provider, raw: bytes, id: path.split("/").at(-1) });
