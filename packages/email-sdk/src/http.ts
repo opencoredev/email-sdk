@@ -48,6 +48,7 @@ export type JsonProviderOptions<
     body: JsonValue,
     message: EmailMessage,
     response: Response,
+    requestBody: string,
   ) => LegacyEmailSendResult;
 };
 
@@ -75,6 +76,12 @@ export function jsonProvider<
       const payload = await options.buildPayload(safeMessage, native);
       const headers = { "Content-Type": "application/json", ...options.headers() };
 
+      const requestHeaders = native?.headers
+        ? withNativeRequestHeaders(options.name, headers, native.headers)
+        : headers;
+
+      const requestBody = JSON.stringify(native?.body ? { ...payload, ...native.body } : payload);
+
       const response = await fetcher(url, {
         method: "POST",
         signal: context.signal,
@@ -82,10 +89,8 @@ export function jsonProvider<
         // send into a GET whose 200 reads as success. Cloudflare Workers reject "error", so a
         // redirect comes back as a 3xx response and fails below.
         redirect: "manual",
-        headers: native?.headers
-          ? withNativeRequestHeaders(options.name, headers, native.headers)
-          : headers,
-        body: JSON.stringify(native?.body ? { ...payload, ...native.body } : payload),
+        headers: requestHeaders,
+        body: requestBody,
       });
 
       if (!response.ok) {
@@ -100,7 +105,7 @@ export function jsonProvider<
 
       const body = await readJsonBody(response);
 
-      const result = options.parseResponse?.(body, safeMessage, response) ?? {
+      const result = options.parseResponse?.(body, safeMessage, response, requestBody) ?? {
         adapter: options.name,
         raw: body,
       };

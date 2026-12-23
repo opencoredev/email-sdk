@@ -1,11 +1,10 @@
 import { EmailAdapterError } from "./errors.js";
 import { firstString, jsonProvider } from "./http.js";
-import { jsonString } from "./internal/decode.js";
+import { jsonArray, jsonField, jsonString, parseJson } from "./internal/decode.js";
 import { base64Attachments, emailParts, sendAtUtcDateTime } from "./payloads.js";
 import type { EmailAddress, EmailAdapter, OneOrMany, EmailNativePassthrough } from "./types.js";
 import {
   SUPPORTED_MESSAGE_FIELDS,
-  allRecipients,
   assertSupportedMessageFields,
   headersToObject,
 } from "./utils.js";
@@ -56,7 +55,7 @@ export function mailchimp(
         },
       };
     },
-    parseResponse(body, message) {
+    parseResponse(body, _message, _response, requestBody) {
       const results = Array.isArray(body) ? body : [];
       const first = results[0];
       const accepted: string[] = [];
@@ -80,11 +79,15 @@ export function mailchimp(
       if (results.length && !accepted.length && rejected.length) {
         const refused = new Set(rejected.map((email) => email.toLowerCase()));
 
-        // Fallback resends to every recipient, so one missing from the results may already have
-        // the message.
-        const refusedAll = allRecipients(message).every((address) =>
-          refused.has(emailParts(address).email.toLowerCase()),
-        );
+        // A native body can replace the entire message. Only a rejection needs
+        // to check the recipients in the exact request sent to Mailchimp.
+        const submitted = jsonArray(jsonField(parseJson(requestBody), "message"), "to");
+
+        const refusedAll = submitted.length > 0 && submitted.every((recipient) => {
+          const email = jsonString(recipient, "email");
+
+          return !!email?.trim() && refused.has(email.toLowerCase());
+        });
 
         throw new EmailAdapterError(
           `Mailchimp Transactional rejected ${refusedAll ? "every recipient" : "some recipients and did not report the rest"} (${[...reasons].join(", ")}).`,
