@@ -52,6 +52,10 @@ while (pending.length > 0) {
   await buildModule(source);
 }
 
+// Both loaders must see the same constructors for instanceof checks. Node 20
+// can import CommonJS from ESM even on versions that cannot require ESM.
+await writeFile(resolve(distDir, "errors.js"), 'export * from "./errors.cjs";\n');
+
 async function buildModule(source) {
   const { outputText } = ts.transpileModule(await readFile(source, "utf8"), {
     fileName: source,
