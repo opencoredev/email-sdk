@@ -560,8 +560,8 @@ export function hasRecipientVariables(message: EmailMessage): boolean {
 }
 
 /**
- * Read an error response body: parsed JSON for JSON responses (including `+json` types such as
- * RFC 9457 `application/problem+json`), otherwise the raw text.
+ * Error diagnostics use only JSON fields, including those in application/problem+json.
+ * Mailgun and SES also use this reader for successful receipts and expose the raw text.
  */
 export async function readErrorBody(response: Response): Promise<JsonValue | undefined> {
   const contentType = response.headers.get("content-type") ?? "";
@@ -570,7 +570,11 @@ export async function readErrorBody(response: Response): Promise<JsonValue | und
     return readJson(response).catch(() => undefined);
   }
 
-  return response.text().catch(() => undefined);
+  if (response.ok) return response.text().catch(() => undefined);
+
+  void response.body?.cancel().catch(() => {});
+
+  return undefined;
 }
 
 export function httpErrorMessage(provider: string, status: number, body: JsonValue | undefined) {
