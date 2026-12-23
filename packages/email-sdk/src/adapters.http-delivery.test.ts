@@ -195,3 +195,50 @@ describe("HTTP adapter delivery classification", () => {
     });
   }
 });
+
+test("Resend cancels discarded error pages and preserves the HTTP failure", async () => {
+  let canceled = false;
+
+  const body = new ReadableStream({
+    pull(controller) {
+      controller.close();
+    },
+    cancel() {
+      canceled = true;
+      throw new Error("cleanup failed");
+    },
+  }, { highWaterMark: 0 });
+
+  const fetch = stubFetch(async () =>
+    new Response(body, { status: 503, headers: { "Content-Type": "text/html" } }),
+  );
+
+  const error = await rejectionOf(resend({ apiKey: "key", fetch }).send(message, context), EmailAdapterError);
+
+  expect(error).toMatchObject({
+    status: 503,
+    delivery: "unknown",
+    retryable: true,
+    message: "Resend failed with HTTP 503.",
+  });
+  expect(canceled).toBe(true);
+});
+
+test.each(["application/json", "application/problem+json; charset=utf-8"])(
+  "Resend preserves %s diagnostics",
+  async (type) => {
+    const fetch = stubFetch(async () =>
+      new Response('{"message":"invalid sender"}', { status: 422, headers: { "Content-Type": type } }),
+    );
+
+    const error = await rejectionOf(resend({ apiKey: "key", fetch }).send(message, context), EmailAdapterError);
+
+    expect(error.message).toBe("Resend failed with 422: invalid sender");
+  },
+);
+
+test("Mailgun keeps successful plain text in raw", async () => {
+  const adapter = HTTP_ADAPTERS.mailgun.create(stubFetch(async () => new Response("queued")));
+
+  expect((await adapter.send(message, context)).raw).toBe("queued");
+});

@@ -389,7 +389,7 @@ for (const adapter of adapters) {
 // Core reads an adapter's delivery classification through instanceof, so an
 // error thrown by a subpath adapter must be the root package's error class.
 // A definite 401 from Resend then falls back to the next adapter.
-const sdk = require(manifest.name);
+const assert = require("node:assert/strict");
 const { memoryAdapter } = require(manifest.name + "/testing");
 const rejecting = async () =>
   new Response(JSON.stringify({ message: "invalid key" }), {
@@ -397,15 +397,13 @@ const rejecting = async () =>
     headers: { "content-type": "application/json" },
   });
 
-(async () => {
-  const resendAdapter = require(manifest.name + "/resend").resend({ apiKey: "re_test", fetch: rejecting });
-  const thrown = await resendAdapter
-    .send({ from: "a@example.com", to: "b@example.com", subject: "s", text: "t" }, { adapter: "resend", operation: "send", attempt: 1 })
-    .catch((error) => error);
-
-  if (!(thrown instanceof sdk.EmailAdapterError) || thrown.delivery !== "not_sent") {
-    throw new Error("CommonJS subpath adapter error is not the root EmailAdapterError with delivery not_sent.");
-  }
+async function checkFallback(sdk, resend) {
+  const message = { from: "a@example.com", to: "b@example.com", subject: "s", text: "t" };
+  const resendAdapter = resend({ apiKey: "re_test", fetch: rejecting });
+  await assert.rejects(
+    resendAdapter.send(message, { adapter: "resend", operation: "send", attempt: 1 }),
+    (error) => error instanceof sdk.EmailAdapterError && error.delivery === "not_sent" && error.status === 401,
+  );
 
   const backup = memoryAdapter("backup");
   const client = sdk.createEmailClient({
@@ -413,10 +411,30 @@ const rejecting = async () =>
     fallback: { adapters: ["backup"] },
     telemetry: false,
   });
-  const result = await client.send({ from: "a@example.com", to: "b@example.com", subject: "s", text: "t" });
+  const result = await client.send(message);
 
-  if (result.adapter !== "backup" || backup.raw.sent.length !== 1) {
-    throw new Error("CommonJS client did not fall back after a definite 401 rejection.");
+  assert.equal(result.adapter, "backup");
+  assert.equal(backup.raw.sent.length, 1);
+
+  // A third-party error copying SDK fields does not establish delivery.
+  const lookalike = Object.assign(new Error("external"), {
+    name: "EmailAdapterError", code: "adapter_error", status: 401, delivery: "not_sent",
+  });
+  resendAdapter.send = async () => { throw lookalike; };
+  await assert.rejects(client.send(message), (error) =>
+    error instanceof sdk.EmailRouteError && error.failures[0].delivery === "unknown",
+  );
+  assert.equal(backup.raw.sent.length, 1);
+}
+
+(async () => {
+  const cjs = require(manifest.name);
+  const esm = await import(manifest.name);
+  const cjsResend = require(manifest.name + "/resend").resend;
+  const esmResend = (await import(manifest.name + "/resend")).resend;
+
+  for (const sdk of [cjs, esm]) {
+    for (const resend of [cjsResend, esmResend]) await checkFallback(sdk, resend);
   }
 })().catch((error) => {
   console.error(error);
