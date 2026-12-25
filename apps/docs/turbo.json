@@ -5,10 +5,19 @@
     "check-types": {
       "dependsOn": ["$TURBO_EXTENDS$", "@opencoredev/email-sdk#build"]
     },
+    "generate": {
+      "cache": false,
+      "passThroughEnv": ["NOTRA_API_KEY", "VERCEL_*"]
+    },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "generate"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**", ".vercel/output/**"],
+      "cache": false,
+      "passThroughEnv": ["NOTRA_API_KEY", "VERCEL_*"]
+    },
+    "build:audited": {
+      "dependsOn": ["^build", "generate"],
       "cache": false,
       "passThroughEnv": ["NOTRA_API_KEY", "VERCEL_*"]
     }
