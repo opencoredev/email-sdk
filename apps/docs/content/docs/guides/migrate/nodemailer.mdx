@@ -3,7 +3,7 @@ title: Migrate from Nodemailer
 description: "Email SDK vs Nodemailer: migrate to a typed send() API, keep your SMTP setup, and add provider fallback when you need it."
 seo:
   title: "Email SDK vs Nodemailer: Migrate and Keep SMTP"
-lastModified: 2026-12-08
+lastModified: 2026-12-25
 ---
 
 If you want a Nodemailer alternative with TypeScript types and provider APIs, you don't have to give up Nodemailer. Email SDK (`@opencoredev/email-sdk`) sends SMTP through Nodemailer and adds typed adapters for provider HTTP APIs, including Resend, SendGrid, Postmark, Mailgun, and Amazon SES. Your code calls one `email.send()` with a typed message, so moving from SMTP to a provider API, or adding a backup provider, changes the client config and not every send.
@@ -11,7 +11,7 @@ If you want a Nodemailer alternative with TypeScript types and provider APIs, yo
 |                              | Nodemailer                                          | Email SDK                                                  |
 | ---------------------------- | --------------------------------------------------- | ---------------------------------------------------------- |
 | SMTP                         | Yes                                                 | Yes, through Nodemailer                                    |
-| Provider HTTP APIs           | Through its [SES transport](https://nodemailer.com/transports/ses) or third-party transports | 26 typed adapters in 3.1.0                                 |
+| Provider HTTP APIs           | Through its [SES transport](https://nodemailer.com/transports/ses) or third-party transports | 27 typed adapters                                          |
 | TypeScript types             | Built in since v10 (`@types/nodemailer` before)     | Built in                                                   |
 | Fallback to another provider | Write it yourself                                   | `fallback` option; stops on unknown delivery by default     |
 | Tests without sending        | Ethereal or a [stream transport](https://nodemailer.com/transports/stream) | `memoryAdapter()`                                          |

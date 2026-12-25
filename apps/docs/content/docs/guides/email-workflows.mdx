@@ -1,11 +1,11 @@
 ---
 title: Email workflows (experimental)
 description: Build onboarding drips and multi-step sequences with waits, events, branching, and cancellation that survive restarts.
-lastModified: 2026-11-25
+lastModified: 2026-12-25
 ---
 
-:::warning[Experimental, not on npm yet]
-`@opencoredev/email-sdk/workflows` is not in a published release yet, and its API may change in a minor release once it ships. Pin the version if you depend on it.
+:::warning[Experimental]
+`@opencoredev/email-sdk/workflows` needs Email SDK 4.0.0 or later. While npm's latest version is 3.x, it is not in a published release yet. Its API may change in a minor release, so pin the version if you depend on it.
 :::
 
 A workflow is an async function that sends emails, waits, and reacts to what the user does. The engine saves its progress after every step, so a deploy, a crash, or a three-day wait does not lose its place or send anything twice.

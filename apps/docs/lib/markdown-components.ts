@@ -9,9 +9,9 @@ import {
   ADAPTER_CAPABILITY_KEYS,
   ADAPTER_SUPPORT_ENTRIES,
   ADAPTER_SUPPORT_FIELDS,
-  ADAPTER_SUPPORT_TOTAL_LABEL,
   type AdapterSupportCapabilities,
   type AdapterSupportEntry,
+  adapterTotalLabel,
   getUnsupportedFields,
 } from "./adapter-support";
 import {
@@ -164,7 +164,7 @@ function renderFieldSupport() {
     return `| [${entry.label}](${entry.setupHref})${isUnreleasedAdapter(entry.id) ? " (unreleased, next release)" : ""} | ${unsupportedCell} | ${limitsCell} |`;
   });
 
-  return `\n\n${ADAPTER_SUPPORT_TOTAL_LABEL}. The ordered fields are ${ADAPTER_SUPPORT_FIELDS.map((field) => FIELD_LABELS[field]).join(", ")}.\n\n| Adapter | Unsupported fields | Limits |\n| --- | --- | --- |\n${rows.join("\n")}\n\n`;
+  return `\n\n${adapterTotalLabel()}. The ordered fields are ${ADAPTER_SUPPORT_FIELDS.map((field) => FIELD_LABELS[field]).join(", ")}.\n\n| Adapter | Unsupported fields | Limits |\n| --- | --- | --- |\n${rows.join("\n")}\n\n`;
 }
 
 function renderCapabilitySupport() {

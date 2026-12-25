@@ -1,11 +1,11 @@
 ---
 title: Workflows (experimental)
 description: Run Email SDK workflows on Convex with the component's store, scheduler, and durable send queue.
-lastModified: 2026-11-25
+lastModified: 2026-12-25
 ---
 
 :::warning[Experimental]
-`@opencoredev/convex-email/workflows` builds on the experimental [email workflows](/docs/guides/email-workflows) API and may change in a minor release. It is not in a published release yet, and it needs the `@opencoredev/email-sdk` release that adds `@opencoredev/email-sdk/workflows`. The workflows entry imports only types from the SDK, so an app that doesn't use workflows keeps the component's current peer range.
+`@opencoredev/convex-email/workflows` builds on the experimental [email workflows](/docs/guides/email-workflows) API and may change in a minor release. It needs `@opencoredev/convex-email` 7.0.0 and `@opencoredev/email-sdk` 4.0.0 or later. While npm's latest version is 3.x, it is not in a published release yet.
 :::
 
 The component provides everything a workflow engine needs on Convex:

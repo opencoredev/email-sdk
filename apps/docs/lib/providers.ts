@@ -98,6 +98,7 @@ export const providers = [
     website: "https://developers.cloudflare.com/email-service/",
     summary: "Send directly from apps running on Cloudflare Workers.",
     logo: "https://cdn.simpleicons.org/cloudflare",
+    addedIn: "0.4.0",
   },
   {
     name: "Unosend",
@@ -108,7 +109,7 @@ export const providers = [
     summary: "A lightweight choice for straightforward product email.",
     logo: "/provider-logos/unosend.svg",
     invertOnDark: true,
-    currentOnly: true,
+    addedIn: "0.5.0",
   },
   {
     name: "Scaleway",
@@ -145,7 +146,7 @@ export const providers = [
     website: "https://iterable.com",
     summary: "Best for lifecycle email managed through Iterable.",
     logo: "https://www.google.com/s2/favicons?domain=iterable.com&sz=64",
-    currentOnly: true,
+    addedIn: "0.6.0",
   },
   {
     name: "Loops",
@@ -164,7 +165,7 @@ export const providers = [
     website: "https://www.sequenzy.com/",
     summary: "Use one API for transactional email and email sequences.",
     logo: "/og/provider-logos/sequenzy.jpeg",
-    currentOnly: true,
+    addedIn: "0.6.0",
   },
   {
     name: "JetEmail",
@@ -174,7 +175,7 @@ export const providers = [
     website: "https://jetemail.com",
     summary: "A focused transactional email API for product teams.",
     logo: "/og/provider-logos/jetemail.jpeg",
-    currentOnly: true,
+    addedIn: "0.6.3",
   },
   {
     name: "Primitive",
@@ -184,7 +185,7 @@ export const providers = [
     website: "https://www.primitive.dev",
     summary: "Use when your product already sends through Primitive.",
     logo: "/og/provider-logos/primitive.png",
-    currentOnly: true,
+    addedIn: "0.6.4",
   },
   {
     name: "Lettermint",
@@ -194,7 +195,7 @@ export const providers = [
     website: "https://lettermint.co",
     summary: "Straightforward transactional email with a simple API.",
     logo: "/og/provider-logos/lettermint.png",
-    currentOnly: true,
+    addedIn: "0.6.5",
   },
   {
     name: "Lettr",
@@ -204,7 +205,7 @@ export const providers = [
     website: "https://lettr.com/?utm_source=email-sdk.dev&utm_medium=referral&utm_campaign=sponsor",
     summary: "Transactional and marketing email for SaaS, with a REST API and editor.",
     logo: "/og/provider-logos/lettr.svg",
-    currentOnly: true,
+    addedIn: "1.2.0",
   },
   {
     name: "Plunk",
@@ -232,6 +233,7 @@ export const providers = [
     website: "https://learn.microsoft.com/en-us/graph/api/user-sendmail",
     summary: "Send through Microsoft 365 and Azure AD with Microsoft Graph.",
     logo: "",
+    addedIn: "2.0.0",
   },
   {
     name: "SendHeron",
@@ -241,7 +243,7 @@ export const providers = [
     website: "https://sendheron.com/?utm_source=email-sdk&utm_medium=sponsor&utm_campaign=adapter",
     summary: "EU-hosted transactional and marketing email with a compliance gate on every send.",
     logo: "https://www.google.com/s2/favicons?domain=sendheron.com&sz=64",
-    currentOnly: true,
+    addedIn: "3.0.0",
   },
   {
     name: "Helo",
@@ -251,7 +253,7 @@ export const providers = [
     website: "https://www.helohq.com",
     summary: "Usage-priced transactional email with Channels for separating senders and tenants.",
     logo: "https://www.google.com/s2/favicons?domain=helohq.com&sz=64",
-    currentOnly: true,
+    addedIn: "3.0.0",
   },
   {
     name: "Nightmail",
@@ -261,16 +263,18 @@ export const providers = [
     website: "https://nightmail.dev",
     summary: "Email API on Amazon SES that sends, receives, and replies on your own domains.",
     logo: "https://www.google.com/s2/favicons?domain=nightmail.dev&sz=64",
-    currentOnly: true,
-    unreleased: true,
+    addedIn: "4.0.0",
   },
 ] as const;
 
 export type Provider = (typeof providers)[number];
 
+/** Keys of adapters merged on `main` that the next npm release will ship. Empty it when that release goes out. */
+const unreleasedAdapterKeys: ReadonlySet<string> = new Set();
+
 /** Merged on `main` but not in a published npm release yet. */
 export function isUnreleased(provider: Provider): boolean {
-  return "unreleased" in provider && provider.unreleased;
+  return unreleasedAdapterKeys.has(provider.key);
 }
 
 export function isUnreleasedAdapter(key: string): boolean {
@@ -279,12 +283,24 @@ export function isUnreleasedAdapter(key: string): boolean {
   return provider !== undefined && isUnreleased(provider);
 }
 
-/**
- * The providers a docs page lists. Archived snapshots pass `archived: true`
- * and drop the `currentOnly` adapters, which no released snapshot documents.
- */
-export function listedProviders({ archived }: { archived: boolean }): readonly Provider[] {
-  if (!archived) return providers;
+function releaseNumbers(release: string): number[] {
+  return release.replace(/^v/, "").split(".").map(Number);
+}
 
-  return providers.filter((provider) => !("currentOnly" in provider && provider.currentOnly));
+/** Whether `release` (such as "v3.1.0") shipped the adapter. Current docs pass no release. */
+export function isShippedIn(key: string, release: string | undefined): boolean {
+  const provider = providers.find((item) => item.key === key);
+
+  if (release === undefined || provider === undefined || !("addedIn" in provider)) return true;
+
+  const added = releaseNumbers(provider.addedIn);
+  const target = releaseNumbers(release);
+  const changed = added.findIndex((part, index) => part !== target[index]);
+
+  return changed === -1 || (target[changed] ?? 0) > (added[changed] ?? 0);
+}
+
+/** The providers a docs page lists. Archived snapshots pass their release and drop later adapters. */
+export function listedProviders(release?: string): readonly Provider[] {
+  return providers.filter((provider) => isShippedIn(provider.key, release));
 }

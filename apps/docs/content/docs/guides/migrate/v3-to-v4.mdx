@@ -1,0 +1,106 @@
+---
+title: Upgrade from Email SDK 3.x to v4
+description: Fix sends that pass idempotencyKey to adapters that can't deduplicate, stop changing client.adapters, and check the other v4 behavior changes.
+lastModified: 2026-12-25
+---
+
+The v4 change most likely to stop your email: a send with `idempotencyKey` now fails on adapters that can't deduplicate. TypeScript doesn't report it, so search your code for `idempotencyKey` before you deploy.
+
+```bash
+npm install @opencoredev/email-sdk@4
+```
+
+If you use the Convex component, upgrade both packages together. `@opencoredev/convex-email` 7 requires `@opencoredev/email-sdk` 4:
+
+```bash
+npm install @opencoredev/convex-email@7 @opencoredev/email-sdk@4
+```
+
+## Idempotency keys fail on adapters that can't use them
+
+In 3.x, most adapters ignored `idempotencyKey`, so a retried send could deliver twice without warning. In v4, `send`, `sendMany` items, `sendPersonalized`, and `validate` fail with `EmailValidationError` before any request when an adapter on the route can't deduplicate. The check covers fallback adapters too, so a Resend send with a Postmark fallback also fails. `sendMany` reports the error in that item's result.
+
+| Adapter                                                                 | With `idempotencyKey` in v4                                            |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Resend, JetEmail, Lettermint, Primitive, SendHeron, Helo, and Nightmail | Sends. The provider deduplicates.                                      |
+| SMTP                                                                    | Sends. The key becomes the `Message-ID`.                               |
+| Every other built-in adapter, including SendGrid, Postmark, and SES     | Throws, unless you pass `idempotency: "best-effort"`.                  |
+| A custom adapter                                                        | Throws if it reports `capabilities.idempotency: "none"`.               |
+
+Pick one fix for each affected send:
+
+- **Your own queue or database already deduplicates, or a rare duplicate is fine:** pass `idempotency: "best-effort"`. The email sends as it did in 3.x.
+- **The provider must deduplicate:** route the send, and its fallbacks, only to adapters in the first row.
+- **You don't need the key:** remove it.
+
+Before:
+
+```ts title="src/send-receipt.ts"
+await email.send(message, {
+  adapter: "sendgrid",
+  idempotencyKey: "receipt:42",
+});
+```
+
+After:
+
+```ts title="src/send-receipt.ts"
+await email.send(message, {
+  adapter: "sendgrid",
+  idempotencyKey: "receipt:42",
+  idempotency: "best-effort",
+});
+```
+
+An empty or blank `idempotencyKey` also throws now, on every adapter, even with `"best-effort"`. Leave the option out when you have no key.
+
+`createEmailTools`, the `@opencoredev/email-sdk/compat` client, and the Convex component already pass `"best-effort"`, so their sends keep working.
+
+## Batch keys now differ per email
+
+When you pass one `idempotencyKey` to a whole `sendMany` batch, v4 adds the item's position to it, so `"batch"` becomes `"batch:0"`, `"batch:1"`, and so on. In 3.x every item was sent with the same key. Items that set their own key are unchanged.
+
+Because the keys differ, a provider can't match a batch you sent on 3.x with the same batch retried on v4, and it may deliver those emails twice. Finish or clear pending batch retries before you upgrade.
+
+## The adapters map is read-only
+
+`client.adapters`, and `adapters` in plugin contexts, no longer have `set`, `delete`, or `clear`, and `client.adapters instanceof Map` is now `false`. Reading and looping work as before. TypeScript already marked the map read-only, so this affects JavaScript and code that cast it.
+
+If you need a map you can change, copy it:
+
+```ts
+const adapters = new Map(client.adapters);
+```
+
+The copy doesn't change the client. To add adapters, pass them to `createEmailClient`, or set `adapters` on a plugin.
+
+## Other changes to check
+
+**Sending**
+
+- **Redirects:** HTTP adapters no longer follow them. If your `baseUrl` redirects, set it to the final URL. A redirected send now fails, and fallback doesn't run by default, because the first provider may already have sent the email.
+- **Base64 attachments:** `content` with `contentEncoding: "base64"` must be valid base64. Wrong padding, such as `"QQ="`, now throws `EmailValidationError`. Missing padding, whitespace, and URL-safe characters still work.
+- **SES headers:** a message with more than 15 headers throws `EmailValidationError` before the request.
+- **`sendMany` options:** an item's `retry` and `fallback` now merge with the batch's options instead of replacing them. Set a field on the item to override it.
+- **`defaultsPlugin` headers:** a header on the message now replaces the default with the same name. In 3.x the send failed or carried both, depending on the adapter.
+
+**Errors and hooks**
+
+- **Invalid messages:** a missing message, or an empty entry in `attachments`, throws `EmailValidationError` instead of `EmailAdapterError`.
+- **Metadata in hooks:** each hook gets its own copy of plain `metadata` objects, so a change made in one hook isn't visible in the next. Keep shared state in your own variable.
+
+**Webhooks and inbound email**
+
+- **Body size:** `handleInbound` rejects bodies over 50 MiB with the `InboundError` reason `payload_too_large`. Set `maxBodyBytes` to change the limit.
+- **Types:** `WebhookProvider` adds `"sendgrid"` and `"ses"`, `InboundProvider` adds `"nightmail"`, and `InboundErrorReason` adds `"payload_too_large"`. An exhaustive `switch` over one of these needs the new cases.
+
+**CLI**
+
+- **SMTP login:** `email-sdk send --adapter smtp` with a username and password now requires TLS. For a trusted local test server, pass `--allow-insecure-auth`.
+
+<Card title="Idempotency" href="/docs/concepts/sending-modes#idempotency">
+  How each adapter uses the key, and when to choose best-effort.
+</Card>
+<Card title="Full changelog" href="https://github.com/opencoredev/email-sdk/blob/main/packages/email-sdk/CHANGELOG.md">
+  Every change, including the new features in v4.
+</Card>

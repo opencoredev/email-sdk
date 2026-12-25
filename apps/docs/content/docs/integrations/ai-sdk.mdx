@@ -3,7 +3,7 @@ title: Send email safely from an AI SDK agent
 description: "Let an AI agent send email safely from TypeScript: a narrow sendEmail tool for AI SDK with user approval, a fixed sender, allowlists, and redacted errors."
 sidebar:
   icon: "bot"
-lastModified: 2026-12-07
+lastModified: 2026-12-25
 ---
 
 To let an AI agent send email safely, give the model one narrow tool instead of your email client. With `createEmailTools()` from `@opencoredev/email-sdk/ai`, the model can only propose recipients, a subject, and a body. Your code fixes the sender and every delivery option, nothing is sent until a person approves the exact message, and the model gets back a status, never a provider response or API key.
@@ -67,7 +67,7 @@ The input schema accepts only:
 
 The application binds `from`. The model cannot choose adapters, fallbacks, retries, idempotency keys, schedules, attachments, CC, BCC, headers, metadata, or provider URLs.
 
-Approved execution calls `client.send()` with `signal: abortSignal`, `idempotencyKey: "email-tool:${toolCallId}"`, and send-option `metadata: { source: "email-sdk-ai", toolCallId }` for your hooks and observability plugins (the next release after 3.1.0 also passes `idempotency: "best-effort"` so adapters without native deduplication still send under strict idempotency). Success returns only `{ status: "sent", adapter, id? }`. Failures become `Error("Email could not be sent.")`, so provider responses and raw errors do not reach the model.
+Approved execution calls `client.send()` with `signal: abortSignal`, `idempotencyKey: "email-tool:${toolCallId}"`, and send-option `metadata: { source: "email-sdk-ai", toolCallId }` for your hooks and observability plugins. It also passes `idempotency: "best-effort"`, so adapters without native deduplication still send. Success returns only `{ status: "sent", adapter, id? }`. Failures become `Error("Email could not be sent.")`, so provider responses and raw errors do not reach the model.
 
 ## Approval UI
 
