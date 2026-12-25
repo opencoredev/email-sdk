@@ -1,8 +1,8 @@
 class EmailSdk < Formula
   desc "Lightweight TypeScript SDK and CLI for unified email sending"
   homepage "https://github.com/opencoredev/email-sdk"
-  url "https://registry.npmjs.org/@opencoredev/email-sdk/-/email-sdk-3.1.0.tgz"
-  sha256 "c0867dafc7344ff175214841c0a41cef36eebb04cf242434b11aaf67c7c37b98"
+  url "https://registry.npmjs.org/@opencoredev/email-sdk/-/email-sdk-4.0.0.tgz"
+  sha256 "dc9420b466e81a64127a9bbcdab05f20774e5bc8b0e2538d2a15900e3510280f"
   license "MIT"
 
   depends_on "node"
