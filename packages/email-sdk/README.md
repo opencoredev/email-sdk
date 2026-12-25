@@ -111,6 +111,8 @@ Available adapter entry points:
 | `@opencoredev/email-sdk/inbound` | Inbound webhook verification and parsing for 17 providers (see [Receiving email](#receiving-email)) |
 | `@opencoredev/email-sdk/workflows` | Experimental durable drips and onboarding sequences |
 
+`/nightmail` and `/workflows` need 4.0.0 or later. If npm still installs 3.x for you, 4.0.0 is not in a published release yet.
+
 ## Message shape
 
 A message requires `from`, `to`, `subject`, and either `text` or `html`. Headers are arrays so repeated names stay explicit, and attachments must use exactly one source: `content` or `path`.
@@ -289,8 +291,6 @@ The optional `/react` subpath also exports email-safe shadcn-themed components s
 Import `@opencoredev/email-sdk/ai` only when your app also installs the optional `ai` peer. `createEmailTools` returns one approval-gated `sendEmail` tool whose schema lets the model set only `to`, `subject`, `text`, and `html`; your app binds the sender.
 
 ## Receiving email
-
-> `@opencoredev/email-sdk/inbound` is not in a published release yet. It ships in the next release after 3.0.1, so `@opencoredev/email-sdk@3.0.1` from npm does not include it.
 
 `@opencoredev/email-sdk/inbound` verifies and parses inbound webhooks from 17 providers, including Resend, Mailgun, SendGrid, SES, Cloudflare Email Workers, Microsoft Graph, and Postmark, into one typed `InboundEmail`. It uses only web-standard APIs and adds no dependency.
 

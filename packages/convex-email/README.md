@@ -367,7 +367,7 @@ await email.setConfig(ctx, {
 
 ## Workflows (Experimental)
 
-`@opencoredev/convex-email/workflows` runs [Email SDK workflows](https://email-sdk.dev/docs/integrations/convex/workflows) on Convex. It is not in a published release yet, and it needs the `@opencoredev/email-sdk` release that adds `@opencoredev/email-sdk/workflows`. The entry imports only types from the SDK, so the component's peer range is unchanged for apps that skip workflows. Runs are stored in the component's `workflowRuns` table, waits use `ctx.scheduler.runAt`, and every `ctx.send` goes through this component's queue with the step's idempotency key, so retries, fallback, and webhook status apply to drip emails too. Each workflow send is recorded in the `workflowSends` table, so a replayed step never queues its email twice, even after `cleanupAfterDays` deleted it. Records are kept while the run is active and for `workflowSendRetentionDays` (default 30) after it finishes.
+`@opencoredev/convex-email/workflows` runs [Email SDK workflows](https://email-sdk.dev/docs/integrations/convex/workflows) on Convex. It is experimental and needs `@opencoredev/convex-email` 7.0.0 and `@opencoredev/email-sdk` 4.0.0 or later. Runs are stored in the component's `workflowRuns` table, waits use `ctx.scheduler.runAt`, and every `ctx.send` goes through this component's queue with the step's idempotency key, so retries, fallback, and webhook status apply to drip emails too. Each workflow send is recorded in the `workflowSends` table, so a replayed step never queues its email twice, even after `cleanupAfterDays` deleted it. Records are kept while the run is active and for `workflowSendRetentionDays` (default 30) after it finishes.
 
 ```ts title="convex/onboarding.ts"
 import {

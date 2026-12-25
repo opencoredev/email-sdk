@@ -4,7 +4,7 @@ export const sdkPackageName = emailSdkPackage.name;
 
 export const latestPublishedVersion = emailSdkPackage.version;
 
-export const currentDocsMajorVersion = 3;
+export const currentDocsMajorVersion = 4;
 
 export const docsVersion = `v${currentDocsMajorVersion}`;
 
@@ -21,6 +21,7 @@ export const currentDocsPublishedVersion = getCurrentDocsPublishedVersion(latest
  * redirects those URLs here.
  */
 export const archivedDocsVersions = [
+  { id: "v3.1.0", release: "3.1.0", description: "Docs for the v3.1.0 release" },
   { id: "v3.0.1", release: "3.0.1", description: "Docs for the v3.0.1 release" },
   { id: "v3.0.0", release: "3.0.0", description: "Docs for the v3.0.0 release" },
   { id: "v2.0.0", release: "2.0.0", description: "Docs for the v2.0.0 release" },

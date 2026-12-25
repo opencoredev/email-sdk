@@ -262,15 +262,17 @@ export const providers = [
     summary: "Email API on Amazon SES that sends, receives, and replies on your own domains.",
     logo: "https://www.google.com/s2/favicons?domain=nightmail.dev&sz=64",
     currentOnly: true,
-    unreleased: true,
   },
 ] as const;
 
 export type Provider = (typeof providers)[number];
 
+/** Keys of adapters merged on `main` that the next npm release will ship. Empty it when that release goes out. */
+const unreleasedAdapterKeys: ReadonlySet<string> = new Set();
+
 /** Merged on `main` but not in a published npm release yet. */
 export function isUnreleased(provider: Provider): boolean {
-  return "unreleased" in provider && provider.unreleased;
+  return unreleasedAdapterKeys.has(provider.key);
 }
 
 export function isUnreleasedAdapter(key: string): boolean {

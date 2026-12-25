@@ -1,32 +1,32 @@
 ---
 title: Email provider feature checker
-description: "Compare 27 email API adapters (26 providers plus SMTP) in one source-derived matrix: attachments, scheduled sending, native idempotency, tags, metadata, and fallback compatibility."
+description: "Compare 28 email API adapters (27 providers plus SMTP) in one source-derived matrix: attachments, scheduled sending, native idempotency, tags, metadata, and fallback compatibility."
 seo:
   title: "Email API Feature Matrix: Compare 27 Transactional Email Providers"
 sidebar:
   label: Provider features
   icon: list-checks
-lastModified: 2026-12-07
+lastModified: 2026-12-25
 ---
 
-Only **4 of 27** published email adapters in `@opencoredev/email-sdk` 3.1.0 support all eight normalized message fields (`cc`, `bcc`, `replyTo`, `headers`, `attachments`, `tags`, `metadata`, and `sendAt`): **SendGrid, Mailgun, Brevo, and Lettr**. Check every provider's field support and delivery capabilities below before signing up or wiring a fallback route.
+Only **4 of 28** email adapters in `@opencoredev/email-sdk` 4.0.0 support all eight normalized message fields (`cc`, `bcc`, `replyTo`, `headers`, `attachments`, `tags`, `metadata`, and `sendAt`): **SendGrid, Mailgun, Brevo, and Lettr**. Check every provider's field support and delivery capabilities below before signing up or wiring a fallback route.
 
-- **27 published adapters in v3.1.0** (26 provider APIs plus Nodemailer-based SMTP), with **Nightmail** marked unreleased for the next release (28 rows total).
-- **9 of 27** support native scheduled sending (`sendAt`), **6 of 27** support native provider-side idempotency keys, and **2 of 27** support native personalized fanout.
+- **28 adapters in v4.0.0**: 27 provider APIs plus Nodemailer-based SMTP.
+- **10 of 28** support native scheduled sending (`sendAt`), **7 of 28** support native provider-side idempotency keys, and **2 of 28** support native personalized fanout.
 - Every row comes directly from the SDK's `SUPPORTED_MESSAGE_FIELDS` and adapter capability declarations, the same source `email.validate()` checks before sending.
 
 ## Quick capability picks
 
 Use this summary to narrow providers by hard API requirements before checking the full matrices below, or see [head-to-head provider comparisons](/compare) and the [adapter pricing reference](/docs/adapters/pricing).
 
-| Requirement | Best for | Published adapters in v3.1.0 |
+| Requirement | Best for | Adapters in v4.0.0 |
 | --- | --- | --- |
-| All 8 message fields | SendGrid, Mailgun, Brevo, or Lettr for full message parity | 4 of 27: SendGrid, Mailgun, Brevo, Lettr |
-| Native scheduled sending (`sendAt`) | Resend, SendGrid, Mailgun, or Brevo for provider-held delays | 9 of 27: Resend, SendGrid, Mailgun, MailerSend, Brevo, Mailchimp Transactional, SparkPost, Lettr, SendHeron |
-| Native idempotency keys | Resend, JetEmail, Lettermint, Primitive, SendHeron, or Helo for retry-safe sends | 6 of 27: Resend, JetEmail, Lettermint, Primitive, SendHeron, Helo (SMTP derives a `Message-ID`; 20 have none) |
-| Repeated header names | Postmark, AWS SES, Mailgun, Scaleway, SMTP, or Microsoft Graph for duplicate headers | 6 of 27: Postmark, AWS SES, Mailgun, Scaleway, SMTP, Microsoft Graph |
-| Native personalized fanout | SendGrid or Mailgun for single-request recipient substitution | 2 of 27: SendGrid, Mailgun (other 25 expand into sequential sends) |
-| Attachments | Most providers except Iterable and MailPace | 25 of 27 (unsupported on Iterable and MailPace) |
+| All 8 message fields | SendGrid, Mailgun, Brevo, or Lettr for full message parity | 4 of 28: SendGrid, Mailgun, Brevo, Lettr |
+| Native scheduled sending (`sendAt`) | Resend, SendGrid, Mailgun, or Brevo for provider-held delays | 10 of 28: Resend, SendGrid, Mailgun, MailerSend, Brevo, Mailchimp Transactional, SparkPost, Lettr, SendHeron, Nightmail |
+| Native idempotency keys | Resend, JetEmail, Lettermint, Primitive, SendHeron, Helo, or Nightmail for retry-safe sends | 7 of 28: Resend, JetEmail, Lettermint, Primitive, SendHeron, Helo, Nightmail (SMTP derives a `Message-ID`; 20 have none) |
+| Repeated header names | Postmark, AWS SES, Mailgun, Scaleway, SMTP, or Microsoft Graph for duplicate headers | 6 of 28: Postmark, AWS SES, Mailgun, Scaleway, SMTP, Microsoft Graph |
+| Native personalized fanout | SendGrid or Mailgun for single-request recipient substitution | 2 of 28: SendGrid, Mailgun (other 26 expand into sequential sends) |
+| Attachments | Most providers except Iterable and MailPace | 26 of 28 (unsupported on Iterable and MailPace) |
 
 ## How do you check if two email APIs work together as a fallback route?
 
@@ -90,11 +90,11 @@ Field support tells you whether a provider accepts a message field. Delivery cap
 
 ### Which email APIs support both attachments and scheduled sending?
 
-In `@opencoredev/email-sdk` 3.1.0, eight published adapters support both `attachments` and native `sendAt` scheduling in the same message: Resend, SendGrid, Mailgun, MailerSend, Brevo, Mailchimp Transactional, SparkPost, and Lettr. SendHeron supports each field separately, but `email.validate()` rejects scheduling a message that also carries attachments. Postmark, AWS SES, and SMTP support attachments without native scheduled sending, so delayed sends on those providers require your own queue.
+In `@opencoredev/email-sdk` 4.0.0, nine adapters support both `attachments` and native `sendAt` scheduling in the same message: Resend, SendGrid, Mailgun, MailerSend, Brevo, Mailchimp Transactional, SparkPost, Lettr, and Nightmail. SendHeron supports each field separately, but `email.validate()` rejects scheduling a message that also carries attachments. Postmark, AWS SES, and SMTP support attachments without native scheduled sending, so delayed sends on those providers require your own queue.
 
 ### Which transactional email APIs have native idempotency keys?
 
-Six published adapters declare native provider-side idempotency support: Resend, JetEmail, Lettermint, Primitive, SendHeron, and Helo (plus unreleased Nightmail). The SMTP adapter derives a deterministic `Message-ID` header whose deduplication depends on the receiving SMTP server, and the remaining 20 adapters do not provide native idempotency keys.
+Seven adapters declare native provider-side idempotency support: Resend, JetEmail, Lettermint, Primitive, SendHeron, Helo, and Nightmail. The SMTP adapter derives a deterministic `Message-ID` header whose deduplication depends on the receiving SMTP server, and the remaining 20 adapters do not provide native idempotency keys.
 
 ### Why do Postmark and Resend differ on tags and metadata?
 
