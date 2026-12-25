@@ -1,0 +1,35 @@
+diff --git a/dist/satteri-processor.js b/dist/satteri-processor.js
+index 3fe3fdb22dc2657f05d8864be2a9dcd7c622ba19..22a010df77bf37131dbd94ae971f96ae0b967440 100644
+--- a/dist/satteri-processor.js
++++ b/dist/satteri-processor.js
+@@ -178,12 +178,24 @@ export async function createHighlightFn(syntaxHighlight, shikiConfig) {
+ 			themes: shikiConfig?.themes,
+ 			langAlias: shikiConfig?.langAlias
+ 		});
+-		return (code, lang, meta) => hl.codeToHast(code, lang, {
+-			meta,
+-			wrap: shikiConfig?.wrap,
+-			defaultColor: shikiConfig?.defaultColor,
+-			transformers: shikiConfig?.transformers
+-		}).then((root) => root.children[0]);
++		// The same fence repeats across pages (every archived docs version keeps its copy). Its
++		// highlighted tree depends only on these three values, so highlight it once and hand
++		// each page its own clone.
++		const highlighted = new Map();
++		return (code, lang, meta) => {
++			const key = JSON.stringify([lang, meta, code]);
++			let root = highlighted.get(key);
++			if (!root) {
++				root = hl.codeToHast(code, lang, {
++					meta,
++					wrap: shikiConfig?.wrap,
++					defaultColor: shikiConfig?.defaultColor,
++					transformers: shikiConfig?.transformers
++				});
++				highlighted.set(key, root);
++			}
++			return root.then(({ children }) => structuredClone(children[0]));
++		};
+ 	}
+ 	if (syntaxHighlightType === "prism") {
+ 		const { runHighlighterWithAstro } = await import("@astrojs/prism/dist/highlighter");

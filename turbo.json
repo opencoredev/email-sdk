@@ -11,10 +11,35 @@
       "dependsOn": ["^lint"]
     },
     "check-types": {
-      "dependsOn": ["^check-types"]
+      "dependsOn": ["^build"]
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "//#verification:check": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "//#community:check": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "//#docs:versions:check": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "//#docs:check": {
+      "dependsOn": ["@opencoredev/email-sdk#build"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "//#docs:audit": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "//#pack:check": {
+      "cache": false,
+      "passThroughEnv": ["*"]
     },
     "dev": {
       "cache": false,

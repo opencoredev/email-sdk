@@ -305,21 +305,24 @@ describe("hostile and unusual MIME", () => {
     return performance.now() - started;
   };
 
-  // Converting the input to a binary string is linear in its size whatever the part count, so
-  // the parse is timed against a single-part message of the same size.
-  const expectNoPerPartWork = (message: string, parse: () => void) => {
-    const single = elapsed(() => parseMimeMessage(`Content-Type: application/octet-stream\r\n\r\n${"x".repeat(message.length)}`));
+  // Scanning is linear in the size whatever the part count, so the parse is timed against the same
+  // message with everything past its first 2,500 parts (more than the budget) replaced by filler.
+  const expectNoPerPartWork = (message: string, delimiter: string, parse: (input: string) => void) => {
+    const kept = message.split(delimiter, 2_501).join(delimiter);
+    const filler = `${kept}${"x".repeat(message.length - kept.length)}`;
+    const fastest = (input: string) => Math.min(...Array.from({ length: 3 }, () => elapsed(() => parse(input))));
 
-    expect(elapsed(parse)).toBeLessThan(single * 2 + 20);
+    expect(fastest(message)).toBeLessThan(fastest(filler) * 2 + 20);
   };
 
   test("stops scanning a multipart body once the part budget runs out", () => {
     const message = `Content-Type: multipart/mixed; boundary=b\r\n\r\n${manyParts("b", 50_000, octetPart)}`;
     let attachments = 0;
 
-    expectNoPerPartWork(message, () => {
-      attachments = parseMimeMessage(message).attachments.length;
+    expectNoPerPartWork(message, "--b\r\n", input => {
+      parseMimeMessage(input);
     });
+    attachments = parseMimeMessage(message).attachments.length;
 
     // The root entity takes one slot of the 2,000-part budget.
     expect(attachments).toBe(1999);
@@ -330,9 +333,10 @@ describe("hostile and unusual MIME", () => {
     const message = `Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n${nested("n1")}\r\n--b\r\n${nested("n2")}\r\n--b--\r\n`;
     let attachments = 0;
 
-    expectNoPerPartWork(message, () => {
-      attachments = parseMimeMessage(message).attachments.length;
+    expectNoPerPartWork(message, "--n1\r\n", input => {
+      parseMimeMessage(input);
     });
+    attachments = parseMimeMessage(message).attachments.length;
 
     // The root and the first nested multipart take two slots; the second nested multipart gets none.
     expect(attachments).toBe(1998);
@@ -343,9 +347,10 @@ describe("hostile and unusual MIME", () => {
     const body = `${unnamed}--f\r\nContent-Disposition: form-data; name="body-mime"\r\n\r\nlate\r\n--f--\r\n`;
     let parts: unknown[] = [];
 
-    expectNoPerPartWork(body, () => {
-      parts = parseMultipartFormData(body, "multipart/form-data; boundary=f");
+    expectNoPerPartWork(body, "--f\r\n", input => {
+      parseMultipartFormData(input, "multipart/form-data; boundary=f");
     });
+    parts = parseMultipartFormData(body, "multipart/form-data; boundary=f");
 
     expect(parts).toEqual([]);
 

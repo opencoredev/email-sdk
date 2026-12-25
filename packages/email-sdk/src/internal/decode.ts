@@ -117,20 +117,6 @@ function hasGetterBrand<T>(getter: ((this: T) => T) | undefined, value: T): bool
   }
 }
 
-function isBuiltInValueObject<T>(value: T): boolean {
-  return (
-    isFunctionMember(value) ||
-    hasGetterBrand(arrayBufferByteLength, value) ||
-    hasGetterBrand(sharedArrayBufferByteLength, value) ||
-    ArrayBuffer.isView(value) ||
-    hasGetterBrand(blobSizeGetter, value) ||
-    hasGetterBrand(regExpSourceGetter, value) ||
-    hasGetterBrand(mapSizeGetter, value) ||
-    hasGetterBrand(setSizeGetter, value) ||
-    hasGetterBrand(urlHrefGetter, value)
-  );
-}
-
 /** True for real ArrayBuffer and SharedArrayBuffer instances across realms (rejects spoofed tags and prototypes). */
 export function isBinaryBuffer(value: unknown): value is ArrayBufferLike {
   if (isPrimitive(value)) return false;
@@ -434,14 +420,23 @@ function isArrayIndexKey(key: string, length: number): boolean {
   return Number.isInteger(num) && num >= 0 && num < length && String(num) === key;
 }
 
+/**
+ * Plain objects `cloneMetadataRecord` made itself. A send copies its metadata several times, and
+ * each brand check below throws and catches an error on a plain object, so copies of copies skip them.
+ */
+const plainCopies = new WeakSet<object>();
+
 /** Recursively clone plain objects, arrays, Dates, Maps, Sets, and binary views inside a metadata record. */
 export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false): T {
   const seen = new Map();
 
   function clone<V>(value: V, depth: number): V {
-    if (isPrimitive(value) || value === null || value === undefined || isCallable(value)) {
-      return value;
-    }
+    if (isPrimitive(value) || value === null || value === undefined) return value;
+
+    // An array or a plain copy is never callable and has no other built-in brand.
+    const unbranded = Array.isArray(value) || plainCopies.has(Object(value));
+
+    if (!unbranded && isCallable(value)) return value;
 
     if (depth > MAX_METADATA_CLONE_DEPTH) {
       throw new EmailValidationError("Email metadata exceeds maximum nesting depth.");
@@ -451,7 +446,7 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
 
     if (cached !== undefined) return cached;
 
-    const clonedDate = cloneDateValue(value);
+    const clonedDate = unbranded ? undefined : cloneDateValue(value);
 
     if (clonedDate !== undefined) {
       // Cache the copy so repeated references (such as a Map key) stay one object.
@@ -521,7 +516,7 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
       return view as V;
     }
 
-    const clonedBuffer = cloneBinaryBufferValue(value);
+    const clonedBuffer = unbranded ? undefined : cloneBinaryBufferValue(value);
 
     if (clonedBuffer !== undefined) {
       seen.set(value, clonedBuffer);
@@ -530,7 +525,7 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
       return clonedBuffer as V;
     }
 
-    if (hasGetterBrand(mapSizeGetter, value)) {
+    if (!unbranded && hasGetterBrand(mapSizeGetter, value)) {
       const copy = new Map();
       seen.set(value, copy);
 
@@ -542,7 +537,7 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
       return copy as V;
     }
 
-    if (hasGetterBrand(setSizeGetter, value)) {
+    if (!unbranded && hasGetterBrand(setSizeGetter, value)) {
       const copy = new Set();
       seen.set(value, copy);
 
@@ -554,7 +549,7 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
       return copy as V;
     }
 
-    const clonedRegExp = cloneRegExpValue(value);
+    const clonedRegExp = unbranded ? undefined : cloneRegExpValue(value);
 
     if (clonedRegExp !== undefined) {
       seen.set(value, clonedRegExp);
@@ -563,7 +558,7 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
       return clonedRegExp as V;
     }
 
-    if (hasGetterBrand(urlHrefGetter, value) && urlHrefGetter) {
+    if (!unbranded && hasGetterBrand(urlHrefGetter, value) && urlHrefGetter) {
       const url = new URL(String(urlHrefGetter.call(value)));
       seen.set(value, url);
 
@@ -573,7 +568,8 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
 
     const proto = Object.getPrototypeOf(value);
 
-    if (!isBuiltInValueObject(value)) {
+    // Every other built-in brand has returned above.
+    if (unbranded || !hasGetterBrand(blobSizeGetter, value)) {
       const objectProtoRoot = hasObjectPrototypeInChain(proto);
 
       // Keep custom class instances by reference so ES private fields and methods work,
@@ -587,8 +583,11 @@ export function cloneMetadataRecord<T>(metadata: T, flattenTopLevelClass = false
         return value;
       }
 
+      const plain = proto === null || !objectProtoRoot ? Object.create(null) : {};
+      plainCopies.add(plain);
+
       // SAFETY: Plain objects and null-prototype chains are deep-cloned into isolated objects.
-      const copy = (proto === null || !objectProtoRoot ? Object.create(null) : {}) as V;
+      const copy = plain as V;
       seen.set(value, copy);
 
       // SAFETY: Non-primitive objects are valid Object.entries targets.
