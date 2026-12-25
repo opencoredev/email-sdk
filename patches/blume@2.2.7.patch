@@ -1,0 +1,171 @@
+diff --git a/dist/cli/chunk-edxskhd2.js b/dist/cli/chunk-edxskhd2.js
+index e2fbb15e01fddc3829bdf0d936900f78df9316d9..0401c3f15c5b8ff614001461c91044be28d613b1 100755
+--- a/dist/cli/chunk-edxskhd2.js
++++ b/dist/cli/chunk-edxskhd2.js
+@@ -1703,6 +1703,8 @@ var urlChecks = {
+ };
+ 
+ // src/audit/crawl.ts
++import { availableParallelism } from "node:os";
++import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+ import { readFile as readFile2, stat } from "node:fs/promises";
+ import { XMLParser } from "fast-xml-parser";
+ import { fromMarkdown } from "mdast-util-from-markdown";
+@@ -2007,27 +2009,36 @@ var readSitemap = async (staticDir, files, deployBase) => {
+   }
+   return doc;
+ };
++var snapshotFile = async ({ file, url }) => {
++  const html = await readFile2(file, "utf-8");
++  return isDocument(html) ? buildSnapshot({ file, html, url }) : null;
++};
++// Parsing the built pages is most of an audit, and each page is parsed on its own, so
++// split the pages over the cores. The threads run this file; see the last lines.
++var snapshotFiles = async (jobs) => {
++  const threads = Math.min(availableParallelism(), Math.ceil(jobs.length / 100));
++  if (threads < 2) {
++    return await pMap(jobs, snapshotFile, { concurrency: CRAWL_CONCURRENCY });
++  }
++  const shares = await Promise.all(Array.from({ length: threads }, (_, thread) => new Promise((resolve, reject) => {
++    const auditPages = jobs.filter((_job, index) => index % threads === thread);
++    const worker = new Worker(new URL(import.meta.url), { workerData: { auditPages } });
++    worker.once("message", resolve);
++    worker.once("error", reject);
++    worker.once("exit", (code) => reject(new Error(`An audit thread stopped with code ${code} before it returned its pages.`)));
++  })));
++  return jobs.map((_job, index) => shares[index % threads][Math.floor(index / threads)]);
++};
+ var crawlStaticDir = async (options) => {
+   const { staticDir, manifest, basePath, deployBase = "" } = options;
+   const routes = routeIndex(manifest, basePath);
+   const htmlFiles = await glob("**/*.html", { absolute: true, cwd: staticDir });
+-  const snapshots = await pMap(htmlFiles.toSorted(), async (file) => {
+-    const url = fileToUrl(staticDir, file);
+-    if (stripBasePath(basePath, url).startsWith(EXAMPLES_PREFIX)) {
+-      return null;
+-    }
+-    const html = await readFile2(file, "utf-8");
+-    if (!isDocument(html)) {
+-      return null;
+-    }
+-    return buildSnapshot({
+-      file,
+-      html,
+-      route: routes.get(url) ?? routes.get(stripBasePath(basePath, url)),
+-      url
+-    });
+-  }, { concurrency: CRAWL_CONCURRENCY });
+-  const pages = snapshots.filter((page) => page !== null);
++  const jobs = htmlFiles.toSorted().map((file) => ({ file, url: fileToUrl(staticDir, file) })).filter(({ url }) => !stripBasePath(basePath, url).startsWith(EXAMPLES_PREFIX));
++  const pages = (await snapshotFiles(jobs)).filter((page) => page !== null);
++  for (const page of pages) {
++    page.route = routes.get(page.url) ?? routes.get(stripBasePath(basePath, page.url));
++    page.source = page.route?.sourcePath;
++  }
+   const robotsFile = join2(staticDir, "robots.txt");
+   const robotsTxt = await readIfPresent(robotsFile);
+   const llmsFile = join2(staticDir, "llms.txt");
+@@ -2165,6 +2176,15 @@ var launchAgentCode = async (agent, prompt) => {
+   }
+   return code;
+ };
++// apps/docs/scripts/build-and-audit.ts starts the audit beside the build. It writes "built" once the
++// build has succeeded; the input ending any other way means it did not.
++var buildFinished = async () => {
++  let input = "";
++  for await (const chunk of process.stdin) {
++    input += chunk;
++  }
++  return input === "built\n";
++};
+ var auditCommand = defineCommand({
+   args: {
+     claude: {
+@@ -2251,6 +2271,10 @@ var auditCommand = defineCommand({
+     let result;
+     try {
+       const project = await scanProject(root, { mode: "build" });
++      if (process.env.BLUME_AUDIT_WAIT === "stdin" && !await buildFinished()) {
++        logger.error("The build did not finish, so there is nothing to audit.");
++        process.exit(1);
++      }
+       result = await runAudit({
+         external: args.external,
+         ignore,
+@@ -2302,6 +2326,9 @@ var auditCommand = defineCommand({
+     }
+   }
+ });
++if (!isMainThread && workerData?.auditPages) {
++  parentPort.postMessage(await pMap(workerData.auditPages, snapshotFile, { concurrency: CRAWL_CONCURRENCY }));
++}
+ export {
+   auditCommand,
+   shouldFail
+diff --git a/dist/cli/chunk-vnr4fm5s.js b/dist/cli/chunk-vnr4fm5s.js
+index 677151a352814e88dad99f26dd782bb429a5b4b6..ed1bb93ddd588ab085ea87a6d3ec6260490ae2b2 100644
+--- a/dist/cli/chunk-vnr4fm5s.js
++++ b/dist/cli/chunk-vnr4fm5s.js
+@@ -15331,10 +15331,22 @@ var requestPath = (url) => {
+     return path;
+   }
+ };
++// The audit asks once per link on every page, so compile each redirect list once.
++var matchersByRedirects = new WeakMap;
++var redirectMatchers = (redirects) => {
++  let rules = matchersByRedirects.get(redirects);
++  if (!rules) {
++    rules = redirects.flatMap(expandRedirect).map((rule) => {
++      const { location, source } = regexRedirect(rule);
++      return { location, pattern: new RegExp(source, "u") };
++    });
++    matchersByRedirects.set(redirects, rules);
++  }
++  return rules;
++};
+ var patternDestination = (redirects, path) => {
+-  for (const rule of redirects.flatMap(expandRedirect)) {
+-    const { location, source } = regexRedirect(rule);
+-    const match = new RegExp(source, "u").exec(path);
++  for (const { location, pattern } of redirectMatchers(redirects)) {
++    const match = pattern.exec(path);
+     if (match) {
+       return location.replaceAll(/\$(?<index>\d+)/gu, (_reference, index) => match[Number(index)] ?? "");
+     }
+@@ -26195,13 +26207,23 @@ var blumeModuleAliases = () => {
+   }
+   return aliases;
+ };
++// What the `blume` barrel exports at runtime. Every blume.config.ts and meta.ts imports it, and
++// loading it through jiti compiles Blume's whole source with Babel for each loader.
++var identity = (value) => value;
++var blumeBarrel = {
++  defineComponents: identity,
++  defineConfig: identity,
++  defineMeta: identity,
++  getBlumeVersion: () => JSON.parse(readFileSync5(join16(packageRoot(), "package.json"), "utf-8")).version
++};
+ var lazyImport = (options) => {
+   let jiti;
+   return async (file) => {
+     jiti ??= createJiti(import.meta.url, {
+       ...options,
+       alias: blumeModuleAliases(),
+-      moduleCache: false
++      moduleCache: false,
++      virtualModules: { blume: blumeBarrel }
+     });
+     const { prepareStackTrace } = Error;
+     try {
+diff --git a/dist/cli/chunk-yxv8yw3t.js b/dist/cli/chunk-yxv8yw3t.js
+index 9e2e0c20ace2e4967772ece08395b2731e414417..c7e5cf6b254bc1154880114b18f74c9799bf1e5c 100644
+--- a/dist/cli/chunk-yxv8yw3t.js
++++ b/dist/cli/chunk-yxv8yw3t.js
+@@ -635,6 +635,7 @@ ${userConfigSetup}export default defineConfig({
+   // page's off-thread work. Capped at 8: the gain flattens there and beyond it
+   // the overlap only adds memory.
+   build: { concurrency: Math.min(8, availableParallelism()) },
++  experimental: { parallelPrerender: true },
+   vite: {${viteCacheOption}
+     plugins: [${runtimeModulesPluginEntry}${variablesPluginEntry}tailwindcss(), includeHmrPlugin(${configPath(`${context.outDir}/src/generated/includes.json`, ejected)}), mdxSourceErrorsPlugin(), prerenderDepsPlugin()],
+     build: {${features.mermaid ? MERMAID_CHUNK_LIMIT : ""}

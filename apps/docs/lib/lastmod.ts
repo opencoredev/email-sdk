@@ -164,11 +164,37 @@ function gitOutput(args: readonly string[]): string {
   return result.stdout;
 }
 
-/** A file's text at a revision, or "" where it didn't exist. */
-function textAt(revision: string, path: string): string {
-  const result = git(["show", `${revision}:${path}`]);
+/** Each `<revision>:<path>` object's text, or "" where it didn't exist, read in one git process. */
+function textsOf(objects: readonly string[]): Map<string, string> {
+  const result = spawnSync("git", ["-C", repoRoot, "cat-file", "--batch"], {
+    input: `${objects.join("\n")}\n`,
+    maxBuffer: 64 * 1024 * 1024,
+  });
 
-  return result.status === 0 ? result.stdout : "";
+  if (result.status !== 0) throw new Error(`git cat-file failed: ${result.stderr}`);
+
+  const texts = new Map<string, string>();
+  let offset = 0;
+
+  // One `<id> <type> <size>` line and the content for each object, or one line ending in "missing".
+  for (const object of objects) {
+    const lineEnd = result.stdout.indexOf("\n", offset);
+    const header = result.stdout.toString("utf8", offset, lineEnd);
+    const size = Number(/ blob (\d+)$/.exec(header)?.[1] ?? -1);
+    offset = lineEnd + 1;
+
+    if (size === -1) {
+      if (!header.endsWith(" missing")) throw new Error(`git cat-file: unexpected "${header}" for ${object}`);
+
+      texts.set(object, "");
+      continue;
+    }
+
+    texts.set(object, result.stdout.toString("utf8", offset, offset + size));
+    offset += size + 1;
+  }
+
+  return texts;
 }
 
 /**
@@ -182,6 +208,8 @@ export function hasFullHistory(): boolean {
   return result.status === 0 && result.stdout.trim() === "false";
 }
 
+const fileDates = new Map<string, string | undefined>();
+
 /**
  * The date (YYYY-MM-DD) a repo-relative file's content last changed: today when
  * the working tree changes it, else its newest commit that changed more than
@@ -190,28 +218,43 @@ export function hasFullHistory(): boolean {
  * component falls back to its Fumadocs sitemap date.
  */
 export function fileLastmod(path: string, today: string): string | undefined {
+  // Pages share data files, so each file is dated once.
+  if (!fileDates.has(path)) fileDates.set(path, readFileLastmod(path, today));
+
+  return fileDates.get(path);
+}
+
+function readFileLastmod(path: string, today: string): string | undefined {
   const working = existsSync(join(repoRoot, path)) ? readFileSync(join(repoRoot, path), "utf8") : "";
-
-  if (withoutLastmod(working) !== withoutLastmod(textAt("HEAD", path))) return today;
-
   const fumadocs = fumadocsPath(path);
   const paths = fumadocs ? [path, fumadocs] : [path];
   const log = gitOutput(["log", "--format=%x00%H %cs", "--name-only", "--no-renames", "--", ...paths]);
 
-  for (const entry of log.split("\0").slice(1)) {
-    const [header = "", ...names] = entry.trim().split("\n");
-    const [hash = "", date = ""] = header.split(" ");
+  const commits = log
+    .split("\0")
+    .slice(1)
+    .map((entry) => {
+      const [header = "", ...names] = entry.trim().split("\n");
+      const [hash = "", date = ""] = header.split(" ");
 
-    if (hash === blumeMigrationCommit) continue;
+      return { hash, date, names: names.filter((name) => paths.includes(name)) };
+    })
+    .filter(({ hash }) => hash !== blumeMigrationCommit);
 
-    const changed = names
-      .filter((name) => paths.includes(name))
-      .some((name) => withoutLastmod(textAt(hash, name)) !== withoutLastmod(textAt(`${hash}^`, name)));
+  const texts = textsOf([
+    `HEAD:${path}`,
+    ...commits.flatMap(({ hash, names }) => names.flatMap((name) => [`${hash}:${name}`, `${hash}^:${name}`])),
+  ]);
 
-    if (changed) return date;
-  }
+  const textAt = (object: string) => withoutLastmod(texts.get(object) ?? "");
 
-  return fumadocsSitemapDates.get(path);
+  if (withoutLastmod(working) !== textAt(`HEAD:${path}`)) return today;
+
+  const changed = commits.find(({ hash, names }) =>
+    names.some((name) => textAt(`${hash}:${name}`) !== textAt(`${hash}^:${name}`)),
+  );
+
+  return changed?.date ?? fumadocsSitemapDates.get(path);
 }
 
 /** The newest content date across a page's source and the data it renders. */

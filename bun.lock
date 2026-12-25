@@ -106,6 +106,8 @@
     },
   },
   "patchedDependencies": {
+    "@astrojs/markdown-satteri@0.4.10": "patches/@astrojs%2Fmarkdown-satteri@0.4.10.patch",
+    "blume@2.2.7": "patches/blume@2.2.7.patch",
     "@vercel/analytics@2.0.1": "patches/@vercel%2Fanalytics@2.0.1.patch",
   },
   "overrides": {
