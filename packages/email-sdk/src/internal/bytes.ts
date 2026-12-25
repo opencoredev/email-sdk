@@ -4,14 +4,22 @@
  * runtimes without `nodejs_compat`.
  */
 
-const CHUNK = 0x8000;
+const CHUNK = 0x1000;
 
 export function bytesToBase64(bytes: Uint8Array): string {
+  const codes: number[] = [];
   let binary = "";
 
-  // String.fromCharCode takes its arguments on the stack, so large inputs go in chunks.
+  // String.fromCharCode takes its arguments on the stack, so large inputs go in chunks. Spreading a
+  // plain array is several times faster than spreading the typed array, which runs its iterator.
   for (let offset = 0; offset < bytes.length; offset += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + CHUNK));
+    const size = Math.min(CHUNK, bytes.length - offset);
+
+    for (let index = 0; index < size; index += 1) codes[index] = bytes[offset + index]!;
+
+    codes.length = size;
+
+    binary += String.fromCharCode(...codes);
   }
 
   return btoa(binary);

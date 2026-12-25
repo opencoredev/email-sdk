@@ -32,10 +32,11 @@ export interface ParsedMimeMessage extends ParsedMimeHeaders {
   attachments: InboundAttachment[];
 }
 
+/** `body` and `source` are views into the message, which is never decoded to one large string. */
 interface MimeEntity {
   headers: InboundHeader[];
-  body: string;
-  source: string;
+  body: Uint8Array;
+  source: Uint8Array;
 }
 
 interface ContentType {
@@ -55,12 +56,43 @@ interface WalkState {
   attachments: InboundAttachment[];
 }
 
-/** Bytes to a string with one char per byte, so binary content survives splitting. */
+const LF = 0x0a;
+
+const CR = 0x0d;
+
+const TAB = 0x09;
+
+const SPACE = 0x20;
+
+const EQUALS = 0x3d;
+
+const DASH = 0x2d;
+
+/** Windows `delimiterSearch` reads between two native jumps to the next dash. */
+const WINDOWS_PER_JUMP = 64;
+
+/** `String.fromCharCode` takes its arguments on the stack, so large inputs go in chunks. */
+const CHUNK = 0x1000;
+
+const lenientUtf8 = new TextDecoder();
+
+/** Bytes to a string with one char per byte, so header bytes keep their values until decoded. */
 function binaryString(bytes: Uint8Array): string {
+  const text = lenientUtf8.decode(bytes);
+
+  // Only pure ASCII keeps one char per byte without a replacement character, and most mail is.
+  if (text.length === bytes.length && !text.includes("\uFFFD")) return text;
+
+  const codes: number[] = [];
   let result = "";
 
-  for (let index = 0; index < bytes.length; index += 0x8000) {
-    result += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  for (let start = 0; start < bytes.length; start += CHUNK) {
+    const size = Math.min(CHUNK, bytes.length - start);
+
+    for (let index = 0; index < size; index += 1) codes[index] = bytes[start + index]!;
+
+    codes.length = size;
+    result += String.fromCharCode(...codes);
   }
 
   return result;
@@ -189,32 +221,65 @@ function headerText(value: string): string {
   }
 }
 
-function splitEntity(source: string): MimeEntity {
+/** Length of the line break at `index`: 2 for CRLF, 1 for LF, 0 when there is none. */
+function lineBreakLength(bytes: Uint8Array, index: number): number {
+  if (bytes[index] === LF) return 1;
+
+  return bytes[index] === CR && bytes[index + 1] === LF ? 2 : 0;
+}
+
+/** The headers `walk` and `parseMultipartFormData` read from a part. Only the message itself exposes the rest. */
+const partHeaders: ReadonlySet<string> = new Set(["content-type", "content-disposition", "content-transfer-encoding", "content-id"]);
+
+/** Split a part, keeping only the headers in `partHeaders`. */
+function splitPart(source: Uint8Array): MimeEntity {
+  return splitEntity(source, partHeaders);
+}
+
+function splitEntity(source: Uint8Array, only?: ReadonlySet<string>): MimeEntity {
   // A part may have no headers at all, in which case it starts with the blank line.
-  const leading = /^\r?\n/.exec(source);
+  const leading = lineBreakLength(source, 0);
 
-  if (leading) return { headers: [], body: source.slice(leading[0].length), source };
+  if (leading) return { headers: [], body: source.subarray(leading), source };
 
-  const match = /\r?\n\r?\n/.exec(source);
-  const headerBlock = match ? source.slice(0, match.index) : source;
-  const body = match ? source.slice(match.index + match[0].length) : "";
+  let headerEnd = source.length;
+  let bodyStart = source.length;
 
-  return { headers: parseHeaderBlock(headerBlock, headerText), body, source };
+  // The headers end at the first blank line. Everything after it is body, even if it holds more.
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] !== LF) continue;
+
+    const blank = lineBreakLength(source, index + 1);
+
+    if (!blank) continue;
+
+    headerEnd = source[index - 1] === CR ? index - 1 : index;
+    bodyStart = index + 1 + blank;
+    break;
+  }
+
+  const headers = parseHeaderBlock(binaryString(source.subarray(0, headerEnd)), headerText, only);
+
+  return { headers, body: source.subarray(bodyStart), source };
 }
 
 /**
  * Split a header block into unfolded fields. `decodeValue` turns each value into text: raw MIME
- * passes `headerText`, since its values are still one char per byte.
+ * passes `headerText`, since its values are still one char per byte. `only` drops other names early.
  */
-function parseHeaderBlock(block: string, decodeValue: (value: string) => string): InboundHeader[] {
+function parseHeaderBlock(block: string, decodeValue: (value: string) => string, only?: ReadonlySet<string>): InboundHeader[] {
   const headers: InboundHeader[] = [];
+  const folded = block.includes("\n ") || block.includes("\n\t");
+  const unfolded = folded ? block.replace(/\r?\n(?=[ \t])/g, "") : block;
 
-  for (const line of block.replace(/\r?\n(?=[ \t])/g, "").split(/\r?\n/)) {
+  for (const line of unfolded.split(/\r?\n/)) {
     const colon = line.indexOf(":");
 
     if (colon <= 0) continue;
 
     const name = line.slice(0, colon).trim();
+
+    if (only && !only.has(name.toLowerCase())) continue;
 
     if (!/^[!-9;-~]+$/.test(name)) continue;
 
@@ -310,23 +375,80 @@ function trimLineEnd(line: string): string {
   return line.slice(0, end);
 }
 
-function decodeQuotedPrintable(body: string): Uint8Array {
-  const lines = body.split("\n").map(line => line.endsWith("\r") ? `${trimLineEnd(line.slice(0, -1))}\r` : trimLineEnd(line));
+/** Value of each byte as a hex digit, or -1. */
+const hexDigits = Int8Array.from({ length: 256 }, (_, byte) => "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase()));
 
-  // The last line has no line break after it, so its trailing whitespace is content.
-  lines[lines.length - 1] = body.slice(body.lastIndexOf("\n") + 1);
+function decodeQuotedPrintable(body: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(body.length);
+  let joined = 0;
 
-  return binaryBytes(decodeQuotedPrintableText(lines.join("\n").replace(/=\r?\n/g, "")));
+  // First drop trailing whitespace and soft line breaks: an escape may continue on the next line.
+  for (let start = 0; start < body.length;) {
+    const newline = body.indexOf(LF, start);
+    const lineEnd = newline === -1 ? body.length : newline;
+    const crlf = newline > start && body[newline - 1] === CR;
+    let end = crlf ? newline - 1 : lineEnd;
+
+    // The last line has no line break after it, so its trailing whitespace is content.
+    if (newline !== -1) {
+      while (end > start && (body[end - 1] === SPACE || body[end - 1] === TAB)) end -= 1;
+    }
+
+    // `=` then the line break, or `=`, CR, trailing whitespace, and LF.
+    const beforeBreak = !crlf && body[end - 1] === CR ? end - 1 : end;
+    const soft = newline !== -1 && beforeBreak > start && body[beforeBreak - 1] === EQUALS;
+
+    if (soft) end = beforeBreak - 1;
+
+    for (let index = start; index < end; index += 1) {
+      bytes[joined] = body[index]!;
+      joined += 1;
+    }
+
+    start = lineEnd + 1;
+
+    if (soft || newline === -1) continue;
+
+    if (crlf) {
+      bytes[joined] = CR;
+      joined += 1;
+    }
+
+    bytes[joined] = LF;
+    joined += 1;
+  }
+
+  let length = 0;
+
+  // Then decode in place: an escape is longer than its byte, so writes never pass reads.
+  for (let index = 0; index < joined; index += 1) {
+    const byte = bytes[index]!;
+    const high = byte === EQUALS && index + 2 < joined ? hexDigits[bytes[index + 1]!]! : -1;
+    const low = high === -1 ? -1 : hexDigits[bytes[index + 2]!]!;
+
+    if (low === -1) {
+      bytes[length] = byte;
+    } else {
+      bytes[length] = high * 16 + low;
+      index += 2;
+    }
+
+    length += 1;
+  }
+
+  return bytes.slice(0, length);
 }
 
-function decodeTransfer(body: string, encoding: string | undefined): Uint8Array {
+/** The decoded body, or `body` itself when the encoding leaves the bytes as they are. */
+function decodeTransfer(body: Uint8Array, encoding: string | undefined): Uint8Array {
   switch (splitParams(encoding ?? "")[0]?.toLowerCase()) {
     case "base64":
-      return decodeBase64(body);
+      // Bytes outside ASCII become characters outside the base64 alphabet, which are skipped.
+      return decodeBase64(lenientUtf8.decode(body));
     case "quoted-printable":
       return decodeQuotedPrintable(body);
     default:
-      return binaryBytes(body);
+      return body;
   }
 }
 
@@ -549,47 +671,97 @@ function headerValue(headers: readonly InboundHeader[], name: string): string | 
 }
 
 /** Index where `body[start, end)` ends once one trailing line break is dropped. */
-function withoutFinalLineBreak(body: string, start: number, end: number): number {
-  if (end <= start || body[end - 1] !== "\n") return end;
+function withoutFinalLineBreak(body: Uint8Array, start: number, end: number): number {
+  if (end <= start || body[end - 1] !== LF) return end;
 
-  return end - 1 > start && body[end - 2] === "\r" ? end - 2 : end - 1;
+  return end - 1 > start && body[end - 2] === CR ? end - 2 : end - 1;
+}
+
+function startsWithAt(body: Uint8Array, start: number, prefix: readonly number[]): boolean {
+  for (let index = 0; index < prefix.length; index += 1) {
+    if (body[start + index] !== prefix[index]) return false;
+  }
+
+  return true;
 }
 
 /**
- * Yield the parts of a multipart body one at a time, scanning boundary lines by index. Callers
- * stop pulling when their part budget runs out, so the parts after that are never scanned.
+ * Returns a search for the next line that starts with `delimiter`, from the start of a line. It
+ * reads one byte per window and skips by how far that byte is from the delimiter's end (Horspool),
+ * so it looks at a fraction of the body. Only a window that opens with a line break is compared in
+ * full, which keeps the search linear for any body and boundary.
  */
-function* multipartBodies(body: string, boundary: string): Generator<string> {
-  const delimiter = `--${boundary}`;
-  let partStart: number | undefined;
-  let lineStart = 0;
+function delimiterSearch(delimiter: readonly number[]): (body: Uint8Array, lineStart: number) => number {
+  const width = delimiter.length + 1;
+  const last = delimiter.at(-1);
+  const skips = new Uint32Array(256).fill(width);
 
-  while (lineStart < body.length) {
-    const newline = body.indexOf("\n", lineStart);
-    const lineEnd = newline === -1 ? body.length : newline + 1;
+  for (const [index, code] of [LF, ...delimiter.slice(0, -1)].entries()) skips[code] = width - 1 - index;
 
-    if (body.startsWith(delimiter, lineStart)) {
-      const rest = trimLineEnd(body.slice(lineStart + delimiter.length, withoutFinalLineBreak(body, lineStart, lineEnd)));
+  return (body, lineStart) => {
+    if (startsWithAt(body, lineStart, delimiter)) return lineStart;
 
-      if (rest === "--" || rest === "") {
-        if (partStart !== undefined) yield body.slice(partStart, withoutFinalLineBreak(body, partStart, lineStart));
+    let end = lineStart + width - 1;
 
-        if (rest === "--") return;
+    for (let windows = 0; end < body.length; windows += 1) {
+      // A delimiter starts with a dash, so a body without one, such as base64, is crossed natively.
+      // Jumping only now and then keeps text full of dashes cheap too.
+      if (windows % WINDOWS_PER_JUMP === 0) {
+        const dash = body.indexOf(DASH, end - width + 2);
 
-        partStart = lineEnd;
+        if (dash === -1) return -1;
+
+        end = dash + width - 2;
+
+        if (end >= body.length) return -1;
       }
+
+      const byte = body[end]!;
+      const start = end - width + 1;
+
+      if (byte === last && body[start] === LF && startsWithAt(body, start + 1, delimiter)) return start + 1;
+
+      end += skips[byte]!;
     }
 
-    lineStart = lineEnd;
+    return -1;
+  };
+}
+
+/**
+ * Yield the parts of a multipart body one at a time as views, scanning boundary lines by index.
+ * Callers stop pulling when their part budget runs out, so the parts after that are never scanned.
+ */
+function* multipartBodies(body: Uint8Array, boundary: string): Generator<Uint8Array> {
+  // One code per byte. A boundary character above 0xFF equals no byte, so it never delimits.
+  const delimiter = Array.from(`--${boundary}`, char => char.charCodeAt(0));
+  const nextDelimiter = delimiterSearch(delimiter);
+  let partStart: number | undefined;
+  let lineStart = nextDelimiter(body, 0);
+
+  while (lineStart !== -1) {
+    const newline = body.indexOf(LF, lineStart);
+    const lineEnd = newline === -1 ? body.length : newline + 1;
+    const rest = trimLineEnd(binaryString(body.subarray(lineStart + delimiter.length, withoutFinalLineBreak(body, lineStart, lineEnd))));
+
+    if (rest === "--" || rest === "") {
+      if (partStart !== undefined) yield body.subarray(partStart, withoutFinalLineBreak(body, partStart, lineStart));
+
+      if (rest === "--") return;
+
+      partStart = lineEnd;
+    }
+
+    lineStart = nextDelimiter(body, lineEnd);
   }
 
   // No closing delimiter owns the final line break, so an unterminated last part keeps its bytes.
-  if (partStart !== undefined && partStart < body.length) yield body.slice(partStart);
+  if (partStart !== undefined && partStart < body.length) yield body.subarray(partStart);
 }
 
 /** Up to `limit` parts of a multipart body; the scan stops as soon as it has them. */
-function takeParts(body: string, boundary: string, limit: number): string[] {
-  const parts: string[] = [];
+function takeParts(body: Uint8Array, boundary: string, limit: number): Uint8Array[] {
+  const parts: Uint8Array[] = [];
 
   if (limit <= 0) return parts;
 
@@ -685,7 +857,7 @@ function walk(entity: MimeEntity, state: WalkState, depth: number, defaultType =
 
     if (type === "multipart/related") {
       // The root is the part named by `start`, or the first part; the rest are its resources.
-      const children = takeParts(entity.body, boundary, MAX_PARTS - state.parts).map(splitEntity);
+      const children = takeParts(entity.body, boundary, MAX_PARTS - state.parts).map(splitPart);
       const start = contentType.params.get("start")?.trim().replace(/^<|>$/g, "");
       const named = start ? children.findIndex(child => contentIdOf(child.headers) === start) : -1;
       const root = named === -1 ? 0 : named;
@@ -699,7 +871,7 @@ function walk(entity: MimeEntity, state: WalkState, depth: number, defaultType =
       for (const part of multipartBodies(entity.body, boundary)) {
         if (state.parts >= MAX_PARTS) break;
 
-        walk(splitEntity(part), state, depth + 1, childDefault);
+        walk(splitPart(part), state, depth + 1, childDefault);
       }
 
       return;
@@ -714,7 +886,7 @@ function walk(entity: MimeEntity, state: WalkState, depth: number, defaultType =
       if (state.parts >= MAX_PARTS) break;
 
       const alternative: WalkState = { parts: state.parts, text: [], html: [], attachments: state.attachments };
-      walk(splitEntity(part), alternative, depth + 1, childDefault);
+      walk(splitPart(part), alternative, depth + 1, childDefault);
       state.parts = alternative.parts;
 
       if (alternative.text.length) text = alternative.text;
@@ -730,7 +902,7 @@ function walk(entity: MimeEntity, state: WalkState, depth: number, defaultType =
 
   // An attached multipart entity is kept whole, headers included.
   const bytes = type.startsWith("multipart/")
-    ? binaryBytes(entity.source)
+    ? entity.source
     : decodeTransfer(entity.body, headerValue(entity.headers, "content-transfer-encoding"));
 
   const isBodyText = (type === "text/plain" || type === "text/html") && !isAttachment && !resource && filename === undefined;
@@ -754,13 +926,14 @@ function walk(entity: MimeEntity, state: WalkState, depth: number, defaultType =
     contentType: type,
     contentId,
     disposition: isAttachment ? "attachment" : disposition.type === "inline" || contentId ? "inline" : "attachment",
-    content: bytes,
+    // Undecoded bytes still point into the message, so the attachment gets its own copy.
+    content: bytes.buffer === entity.source.buffer ? bytes.slice() : bytes,
   }));
 }
 
 /** Parse a raw RFC 5322 message into headers, bodies, and attachments. */
 export function parseMimeMessage(raw: string | Uint8Array): ParsedMimeMessage {
-  const entity = splitEntity(binaryString(toBytes(raw)));
+  const entity = splitEntity(toBytes(raw));
   const state: WalkState = { parts: 0, text: [], html: [], attachments: [] };
   walk(entity, state, 0);
 
@@ -1070,8 +1243,8 @@ export function parseMultipartFormData(body: string | Uint8Array, contentType: s
   const parts: MultipartFormPart[] = [];
 
   // Every part counts against the budget, named or not, so unnamed parts cannot keep the scan going.
-  for (const part of takeParts(binaryString(toBytes(body)), boundary, MAX_PARTS)) {
-    const entity = splitEntity(part);
+  for (const part of takeParts(toBytes(body), boundary, MAX_PARTS)) {
+    const entity = splitPart(part);
     const disposition = parseStructuredHeader(headerValue(entity.headers, "content-disposition"));
     const name = disposition.params.get("name");
 
@@ -1081,7 +1254,7 @@ export function parseMultipartFormData(body: string | Uint8Array, contentType: s
       name,
       filename: disposition.params.get("filename"),
       contentType: headerValue(entity.headers, "content-type"),
-      bytes: binaryBytes(entity.body),
+      bytes: entity.body.slice(),
     });
   }
 

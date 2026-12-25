@@ -2,6 +2,7 @@ import {
   type JsonObject,
   type JsonValue,
   discardErrorBody,
+  isFunction,
   isJsonNumber,
   isJsonObject,
   isJsonString,
@@ -148,11 +149,40 @@ export function formField(fields: InboundFormFields, name: string): string | und
 
 /** Lenient base64 for message content. A dangling sixth-bit character carries no byte and is dropped. */
 export function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
-  const alphabet = value.replace(/[^A-Za-z0-9+/_-]/g, "").replaceAll("-", "+").replaceAll("_", "/");
-  const clean = alphabet.length % 4 === 1 ? alphabet.slice(0, -1) : alphabet;
-  const binary = atob(clean + "=".repeat((4 - clean.length % 4) % 4));
+  const native = nativeBase64(value);
 
-  return Uint8Array.from(binary, char => char.charCodeAt(0));
+  if (native) return native;
+
+  const binary = decodeBase64Text(value);
+  const bytes = new Uint8Array(binary.length);
+
+  // A callback per byte, as in `Uint8Array.from(binary, …)`, takes most of the parse on a large attachment.
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+
+  return bytes;
+}
+
+/** Newer runtimes decode straight to bytes. `undefined` when this one cannot, or the text needs repair. */
+function nativeBase64(value: string): Uint8Array<ArrayBuffer> | undefined {
+  if (!isFunction(Uint8Array.fromBase64)) return undefined;
+
+  try {
+    return Uint8Array.fromBase64(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function decodeBase64Text(value: string): string {
+  try {
+    // `atob` skips line breaks itself and rejects everything the cleanup below repairs.
+    return atob(value);
+  } catch {
+    const alphabet = value.replace(/[^A-Za-z0-9+/_-]/g, "").replaceAll("-", "+").replaceAll("_", "/");
+    const clean = alphabet.length % 4 === 1 ? alphabet.slice(0, -1) : alphabet;
+
+    return atob(clean + "=".repeat((4 - clean.length % 4) % 4));
+  }
 }
 
 /**
