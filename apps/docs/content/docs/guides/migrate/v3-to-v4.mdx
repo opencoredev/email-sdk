@@ -4,7 +4,7 @@ description: Fix sends that pass idempotencyKey to adapters that can't deduplica
 lastModified: 2026-12-25
 ---
 
-v4 has one change that can stop email from sending: `idempotencyKey` now fails on adapters that can't deduplicate. TypeScript doesn't report it, so search your code for `idempotencyKey` before you deploy.
+The v4 change most likely to stop your email: a send with `idempotencyKey` now fails on adapters that can't deduplicate. TypeScript doesn't report it, so search your code for `idempotencyKey` before you deploy.
 
 ```bash
 npm install @opencoredev/email-sdk@4
@@ -52,7 +52,15 @@ await email.send(message, {
 });
 ```
 
+An empty or blank `idempotencyKey` also throws now, on every adapter, even with `"best-effort"`. Leave the option out when you have no key.
+
 `createEmailTools`, the `@opencoredev/email-sdk/compat` client, and the Convex component already pass `"best-effort"`, so their sends keep working.
+
+## Batch keys now differ per email
+
+When you pass one `idempotencyKey` to a whole `sendMany` batch, v4 adds the item's position to it, so `"batch"` becomes `"batch:0"`, `"batch:1"`, and so on. In 3.x every item was sent with the same key. Items that set their own key are unchanged.
+
+Because the keys differ, a provider can't match a batch you sent on 3.x with the same batch retried on v4, and it may deliver those emails twice. Finish or clear pending batch retries before you upgrade.
 
 ## The adapters map is read-only
 
@@ -64,7 +72,7 @@ If you need a map you can change, copy it:
 const adapters = new Map(client.adapters);
 ```
 
-The copy doesn't change the client. To add adapters, pass them to `createEmailClient` or return them from a plugin's `extendClient`.
+The copy doesn't change the client. To add adapters, pass them to `createEmailClient`, or set `adapters` on a plugin.
 
 ## Other changes to check
 
@@ -84,7 +92,7 @@ The copy doesn't change the client. To add adapters, pass them to `createEmailCl
 **Webhooks and inbound email**
 
 - **Body size:** `handleInbound` rejects bodies over 50 MiB with the `InboundError` reason `payload_too_large`. Set `maxBodyBytes` to change the limit.
-- **Types:** `WebhookProvider` now includes `"sendgrid"` and `"ses"`. An exhaustive `switch` over it needs both cases.
+- **Types:** `WebhookProvider` adds `"sendgrid"` and `"ses"`, `InboundProvider` adds `"nightmail"`, and `InboundErrorReason` adds `"payload_too_large"`. An exhaustive `switch` over one of these needs the new cases.
 
 **CLI**
 

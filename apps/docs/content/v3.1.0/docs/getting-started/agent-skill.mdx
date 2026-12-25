@@ -17,9 +17,9 @@ You can also copy `skills/email-sdk/` into your repository's agent skill directo
 
 ## Dynamic documentation
 
-The skill discovers the current documentation from [`/llms.txt`](/llms.txt), then fetches exact pages through the raw Markdown route at `/v3.1.0/docs/<path>.md`. It does not rely on a frozen list of adapters, concepts, or UI templates.
+The skill discovers the current documentation from [`/llms.txt`](/llms.txt), then fetches exact pages through the raw Markdown route at `/docs/<path>.md`. It does not rely on a frozen list of adapters, concepts, or UI templates.
 
-For email UI work it starts at [`/v3.1.0/docs/ui.md`](/v3.1.0/docs/ui.md), follows the current category links, and reads the selected template page before using its registry command or Manual source.
+For email UI work it starts at [`/docs/ui.md`](/v3.1.0/docs/ui.md), follows the current category links, and reads the selected template page before using its registry command or Manual source.
 
 ## What the skill requires
 

@@ -11,9 +11,7 @@ const sponsorNames = new Set(sponsors.map((sponsor) => sponsor.name));
 // Archived snapshots pass `release` (for example "v2.0.0"), which hides the
 // adapters that release did not ship.
 export function ProviderGrid({ release }: { release?: string }) {
-  const visibleProviders = listedProviders({ archived: release !== undefined }).toSorted(
-    compareProviders,
-  );
+  const visibleProviders = listedProviders(release).toSorted(compareProviders);
 
   return (
     <div className="not-prose border-y border-fd-border">

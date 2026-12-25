@@ -15,6 +15,7 @@ import {
   type PricingStatusFilter,
   type PricingVolume,
 } from "../lib/adapter-pricing";
+import { isShippedIn } from "../lib/providers";
 
 const defaultVolume: PricingVolume = 50_000;
 
@@ -28,15 +29,19 @@ function parsePricingSort(value: string): PricingSort {
   return PRICING_SORTS.find((option) => option === value) ?? defaultSort;
 }
 
-export function AdapterPricing() {
+export function AdapterPricing({ release }: { release?: string }) {
+  const listed = adapterPricing.filter((row) => isShippedIn(row.provider.key, release));
   const [query, setQuery] = useState("");
   const [volume, setVolume] = useState<PricingVolume>(defaultVolume);
   const [status, setStatus] = useState<PricingStatusFilter>("all");
   const [sort, setSort] = useState<PricingSort>(defaultSort);
 
   const rows = useMemo(
-    () => getAdapterPricingRows({ query, status, volume, sort }),
-    [query, status, volume, sort],
+    () =>
+      getAdapterPricingRows({ query, status, volume, sort }).filter((row) =>
+        isShippedIn(row.provider.key, release),
+      ),
+    [query, status, volume, sort, release],
   );
 
   const hasFilters =
@@ -133,7 +138,7 @@ export function AdapterPricing() {
         <div className="flex min-h-11 items-center justify-between gap-3 border-t border-fd-border px-4 py-2 text-xs text-fd-muted-foreground">
           <p aria-live="polite">
             <span className="font-semibold tabular-nums text-fd-foreground">{rows.length}</span> of{" "}
-            {adapterPricing.length} adapters
+            {listed.length} adapters
           </p>
           <button
             className="min-h-8 rounded-md border border-fd-border px-3 font-medium text-fd-foreground outline-none transition hover:bg-fd-accent focus-visible:ring-2 focus-visible:ring-fd-primary disabled:cursor-not-allowed disabled:opacity-40"
@@ -263,7 +268,7 @@ export function AdapterPricing() {
           Pricing notes, formulas, and constraints
         </summary>
         <div className="grid border-t border-fd-border md:grid-cols-2">
-          {adapterPricing.map((row) => (
+          {listed.map((row) => (
             <article
               className="border-b border-fd-border py-4 md:odd:pr-5 md:even:border-l md:even:pl-5"
               key={row.provider.key}

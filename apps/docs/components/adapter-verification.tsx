@@ -6,6 +6,7 @@ import {
   type EvidenceRecord,
 } from "../lib/adapter-verification";
 import type { JsonValue } from "../lib/json";
+import { isShippedIn } from "../lib/providers";
 
 const COLUMNS: Record<EvidenceKind, string> = {
   "contract-test": "Contract tests",
@@ -15,8 +16,16 @@ const COLUMNS: Record<EvidenceKind, string> = {
   "delivery-verified": "Verified delivery",
 };
 
-export function AdapterVerification({ evidence, now }: { evidence?: JsonValue; now?: Date }) {
-  const rows = verificationRows(evidence, now);
+export function AdapterVerification({
+  evidence,
+  now,
+  release,
+}: {
+  evidence?: JsonValue;
+  now?: Date;
+  release?: string;
+}) {
+  const rows = verificationRows(evidence, now).filter((row) => isShippedIn(row.id, release));
   const configured = rows.filter((row) => row.check).length;
 
   const published = rows.reduce(

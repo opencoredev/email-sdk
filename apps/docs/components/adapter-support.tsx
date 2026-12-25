@@ -1,9 +1,9 @@
 import {
   ADAPTER_CAPABILITY_KEYS,
-  ADAPTER_SUPPORT_ENTRIES,
   ADAPTER_SUPPORT_FIELDS,
-  ADAPTER_SUPPORT_TOTAL_LABEL,
+  adapterTotalLabel,
   getUnsupportedFields,
+  listedAdapterSupport,
   type AdapterSupportCapabilities,
   type AdapterSupportEntry,
   type AdapterSupportField,
@@ -98,14 +98,14 @@ function AdapterSupportRow({ entry }: { entry: AdapterSupportEntry }) {
   );
 }
 
-export function AdapterFieldSupport() {
+export function AdapterFieldSupport({ release }: { release?: string }) {
   return (
     <section className="my-6 rounded-xl border border-fd-border bg-fd-card/40">
       <div className="border-fd-border border-b px-4 py-3 text-sm text-fd-muted-foreground">
-        {ADAPTER_SUPPORT_TOTAL_LABEL}. The ordered fields are {fieldList(ADAPTER_SUPPORT_FIELDS)}.
+        {adapterTotalLabel(release)}. The ordered fields are {fieldList(ADAPTER_SUPPORT_FIELDS)}.
       </div>
       <div className="px-4">
-        {ADAPTER_SUPPORT_ENTRIES.map((entry) => (
+        {listedAdapterSupport(release).map((entry) => (
           <AdapterSupportRow entry={entry} key={entry.id} />
         ))}
       </div>
@@ -143,7 +143,7 @@ function CapabilityRow({ entry }: { entry: AdapterSupportEntry }) {
   );
 }
 
-export function AdapterCapabilitySupport() {
+export function AdapterCapabilitySupport({ release }: { release?: string }) {
   return (
     <section className="my-6 rounded-xl border border-fd-border bg-fd-card/40">
       <div className="border-fd-border border-b px-4 py-3 text-sm text-fd-muted-foreground">
@@ -151,7 +151,7 @@ export function AdapterCapabilitySupport() {
         validation first.
       </div>
       <div className="px-4">
-        {ADAPTER_SUPPORT_ENTRIES.map((entry) => (
+        {listedAdapterSupport(release).map((entry) => (
           <CapabilityRow entry={entry} key={entry.id} />
         ))}
       </div>

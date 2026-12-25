@@ -1,4 +1,4 @@
-import { isUnreleasedAdapter } from "./providers";
+import { isShippedIn } from "./providers";
 
 export const ADAPTER_SUPPORT_FIELDS = [
   "cc",
@@ -554,17 +554,16 @@ export const ADAPTER_SUPPORT_ENTRIES = [
 
 export type AdapterSupportId = (typeof ADAPTER_SUPPORT_ENTRIES)[number]["id"];
 
-const releasedAdapterCount = ADAPTER_SUPPORT_ENTRIES.filter((entry) => !isUnreleasedAdapter(entry.id)).length;
+/** The adapters a page lists; archived snapshots pass their release. */
+export function listedAdapterSupport(release?: string) {
+  return ADAPTER_SUPPORT_ENTRIES.filter((entry) => isShippedIn(entry.id, release));
+}
 
-const unreleasedAdapterLabels = ADAPTER_SUPPORT_ENTRIES.flatMap((entry) =>
-  isUnreleasedAdapter(entry.id) ? [entry.label] : [],
-);
+export function adapterTotalLabel(release?: string): string {
+  const count = listedAdapterSupport(release).length;
 
-export const ADAPTER_SUPPORT_TOTAL_LABEL = `The latest published release has ${releasedAdapterCount - 1} provider APIs plus SMTP, ${releasedAdapterCount} adapters total${
-  unreleasedAdapterLabels.length > 0
-    ? `. Also listed but unreleased, shipping in the next release: ${unreleasedAdapterLabels.join(", ")}`
-    : ""
-}`;
+  return `${count - 1} provider APIs plus SMTP, ${count} adapters total`;
+}
 
 export function getUnsupportedFields(entry: AdapterSupportEntry): AdapterSupportField[] {
   return ADAPTER_SUPPORT_FIELDS.filter((field) => entry.fields[field] !== true);

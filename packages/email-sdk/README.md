@@ -108,7 +108,7 @@ Available adapter entry points:
 | `@opencoredev/email-sdk/mailpace` | MailPace |
 | `@opencoredev/email-sdk/smtp` | SMTP |
 | `@opencoredev/email-sdk/testing` | Memory and failing test adapters |
-| `@opencoredev/email-sdk/inbound` | Inbound webhook verification and parsing for 17 providers (see [Receiving email](#receiving-email)) |
+| `@opencoredev/email-sdk/inbound` | Inbound webhook verification and parsing for 18 providers (see [Receiving email](#receiving-email)) |
 | `@opencoredev/email-sdk/workflows` | Experimental durable drips and onboarding sequences |
 
 `/nightmail` and `/workflows` need 4.0.0 or later. If npm still installs 3.x for you, 4.0.0 is not in a published release yet.
@@ -292,7 +292,7 @@ Import `@opencoredev/email-sdk/ai` only when your app also installs the optional
 
 ## Receiving email
 
-`@opencoredev/email-sdk/inbound` verifies and parses inbound webhooks from 17 providers, including Resend, Mailgun, SendGrid, SES, Cloudflare Email Workers, Microsoft Graph, and Postmark, into one typed `InboundEmail`. It uses only web-standard APIs and adds no dependency.
+`@opencoredev/email-sdk/inbound` verifies and parses inbound webhooks from 18 providers, including Resend, Mailgun, SendGrid, SES, Cloudflare Email Workers, Microsoft Graph, and Postmark, into one typed `InboundEmail`. It uses only web-standard APIs and adds no dependency.
 
 ```ts
 import { handleInbound } from "@opencoredev/email-sdk/inbound";

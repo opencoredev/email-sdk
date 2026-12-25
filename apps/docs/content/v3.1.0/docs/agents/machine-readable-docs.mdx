@@ -13,9 +13,9 @@ The docs site exposes the active navigation through formats that do not require 
 | `/api/docs/pages.json` | JSON index of every page                                    |
 | `/feeds/docs.jsonl`    | One schema.org JSON object per docs, compare, and blog page |
 | `/schemamap.xml`       | Machine-readable surface map                                |
-| `/v3.1.0/docs/<path>.md`      | Raw Markdown for one current page                           |
+| `/docs/<path>.md`      | Raw Markdown for one current page                           |
 
-Every page answers `Accept: text/markdown` with its Markdown at the same URL, and every rendered page has Copy as Markdown and Open in chat actions. Archived versions have raw Markdown routes too, at `/v<release>/v3.1.0/docs/<path>.md`.
+Every page answers `Accept: text/markdown` with its Markdown at the same URL, and every rendered page has Copy as Markdown and Open in chat actions. Archived versions have raw Markdown routes too, at `/v<release>/docs/<path>.md`.
 
 ## Connect an MCP client
 
@@ -25,7 +25,7 @@ claude mcp add --transport http email-sdk https://email-sdk.dev/mcp
 
 ## Prefer canonical URLs
 
-Use current `/v3.1.0/docs/...` URLs unless you need behavior from a pinned historical release. Archived pages carry `X-Robots-Tag: noindex, follow` (and HTML `noindex` meta tags) and point to the current docs for live usage.
+Use current `/docs/...` URLs unless you need behavior from a pinned historical release. Archived pages carry `X-Robots-Tag: noindex, follow` (and HTML `noindex` meta tags) and point to the current docs for live usage.
 
 ## Retrieve one page
 
