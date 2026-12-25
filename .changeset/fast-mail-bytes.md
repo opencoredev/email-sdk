@@ -4,7 +4,7 @@
 
 Inbound parsing and sends with attachments or metadata use much less CPU. Results, requests, and errors are unchanged.
 
-Measured on a 4 vCPU Linux box against the previous build, on Node 22 and Bun 1.3:
+Measured on a 4 vCPU Linux box against the previous build, on Node 22 and Bun 1.3. The sends use a stubbed provider response, so they show SDK time without the network:
 
 - `parseMimeMessage` on a message with a 5 MB attachment: 608 ms to 22 ms on Node, 226 ms to 5.8 ms on Bun. The parser now reads the message as bytes instead of building one large string first.
 - `parseMimeMessage` on a 22 KB newsletter: 1.12 ms to 0.17 ms on Node, 0.63 ms to 0.13 ms on Bun.
