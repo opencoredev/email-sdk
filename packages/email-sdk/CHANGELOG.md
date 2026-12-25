@@ -2,6 +2,8 @@
 
 ## 4.0.0
 
+Upgrading from 3.x? Read the [v4 upgrade guide](https://email-sdk.dev/docs/guides/migrate/v3-to-v4) first.
+
 ### Major Changes
 
 - e2a2f64: `idempotencyKey` is no longer dropped silently. When any adapter on the route (primary or fallback) reports `capabilities.idempotency: "none"`, `send`, `sendMany` items, `sendPersonalized`, and `validate` now throw `EmailValidationError` before any request, because that adapter cannot deduplicate a retried send. Twenty built-in adapters report `"none"`, including SendGrid, Postmark, SES, Mailgun, and Brevo.
@@ -34,6 +36,8 @@
   // After: copy into a new Map if you need a mutable snapshot.
   const copy = new Map(client.adapters);
   ```
+
+  One `idempotencyKey` passed to a whole `sendMany` batch now gets each item's position added, so `"batch"` becomes `"batch:0"`, `"batch:1"`, and so on. Items that set their own key are unchanged. A batch sent on 3.x and retried on v4 uses different keys, so the provider can't match it and may deliver those emails twice. Finish or clear pending batch retries before you upgrade.
 
 ### Minor Changes
 
