@@ -9,6 +9,7 @@ import PageLayout from "blume/components/layout/PageLayout.astro";
 import data from "blume:data";
 import { getBlumeCollection } from "blume/runtime";
 
+import ViewTransition from "../../components/layout/ViewTransition.astro";
 import { buildBlogIndexStructuredData, serializeJsonLd } from "../../lib/structured-data";
 
 const { config } = data;
@@ -83,6 +84,7 @@ const formatDate = (date: Date): string =>
   page={{ title: pageTitle, description: pageDescription, route: "/blog" }}
   structuredDataEnabled={false}
 >
+  <ViewTransition />
   <script type="application/ld+json" is:inline set:html={structuredData} />
   <div class="blog-index">
     <header class="intro">

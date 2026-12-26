@@ -7,6 +7,7 @@ import RootLayout from "blume/components/layout/RootLayout.astro";
 import data from "blume:data";
 
 import { buildPageStructuredData, serializeJsonLd } from "../../lib/structured-data";
+import ViewTransition from "./ViewTransition.astro";
 
 type Props = ComponentProps<typeof RootLayout>;
 
@@ -27,6 +28,7 @@ const structuredData = props.noindex
 ---
 
 <RootLayout {...props} structuredDataEnabled={false}>
+  <ViewTransition />
   <slot />
   {structuredData && <script type="application/ld+json" is:inline set:html={serializeJsonLd(structuredData)} />}
 </RootLayout>
