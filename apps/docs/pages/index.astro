@@ -6,6 +6,7 @@
 import PageLayout from "blume/components/layout/PageLayout.astro";
 import data from "blume:data";
 
+import ViewTransition from "../components/layout/ViewTransition.astro";
 import { otherOpenCoreSites } from "../lib/opencore-sites";
 import { gitConfig, siteUrl } from "../lib/shared";
 import { sponsorHref, sponsors } from "../lib/sponsors";
@@ -123,6 +124,7 @@ const footerGroups: readonly { label: string; links: readonly FooterLink[] }[] =
     route: "/",
   }}
 >
+  <ViewTransition />
   <div class="email-landing">
     <div aria-hidden="true" class="landing-grid-rule landing-grid-rule-left"></div>
     <div aria-hidden="true" class="landing-grid-rule landing-grid-rule-right"></div>
